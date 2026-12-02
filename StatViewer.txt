@@ -1,0 +1,365 @@
+-- Forsaken: inject a Forsaken-styled stats panel into any player profile viewer.
+-- Client-side only; reads server-replicated PlayerData.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local localPlayer = Players.LocalPlayer
+local playerGui = localPlayer and localPlayer:WaitForChild("PlayerGui")
+local mainUI = playerGui and playerGui:WaitForChild("MainUI")
+
+if _G.UAIProfileStatsCleanup then
+	pcall(_G.UAIProfileStatsCleanup)
+	_G.UAIProfileStatsCleanup = nil
+end
+
+local PANEL_IMAGE = "rbxassetid://93623675768883" -- Forsaken's own stats panel texture
+local OUTLINE_IMAGE = "rbxassetid://134794591991897" -- Forsaken's profile outline texture
+local GOLD = Color3.fromRGB(242, 196, 48)
+local WHITE = Color3.fromRGB(255, 255, 255)
+
+local connections = {}
+local boxes = {}
+local seen = {}
+local alive = true
+
+local function track(connection)
+	connections[#connections + 1] = connection
+	return connection
+end
+
+local function cleanup()
+	alive = false
+	for _, connection in ipairs(connections) do
+		pcall(function() connection:Disconnect() end)
+	end
+	table.clear(connections)
+	for _, box in ipairs(boxes) do
+		pcall(function() box:Destroy() end)
+	end
+	table.clear(boxes)
+end
+_G.UAIProfileStatsCleanup = cleanup
+
+local function comma(value)
+	local text = tostring(math.floor(value or 0))
+	return text:reverse():gsub("(%d%d%d)", "%1,"):reverse():gsub("^,", "")
+end
+
+local function playtime(seconds)
+	seconds = math.max(0, math.floor(seconds or 0))
+	local days = math.floor(seconds / 86400)
+	seconds -= days * 86400
+	local hours = math.floor(seconds / 3600)
+	seconds -= hours * 3600
+	local minutes = math.floor(seconds / 60)
+	if days > 0 then return string.format("%dd %dh %dm", days, hours, minutes) end
+	if hours > 0 then return string.format("%dh %dm", hours, minutes) end
+	return string.format("%dm", minutes)
+end
+
+-- Forsaken: leaving level x costs 10x + 100 EXP, so reaching level L costs (L-1)(5L+100).
+local function levelFromXP(xp)
+	xp = math.max(0, math.floor(xp or 0))
+	local level = math.floor((-95 + math.sqrt(9025 + 20 * (xp + 100))) / 10)
+	return math.max(1, level)
+end
+
+local DISPLAY_NAMES = {
+	Guest1337 = "Guest 1337", JohnDoe = "John Doe", JaneDoe = "Jane Doe",
+	TwoTime = "Two Time", c00lkidd = "c00lkidd", Nosferatu = "Nosferatu",
+}
+local function displayName(name)
+	if DISPLAY_NAMES[name] then return DISPLAY_NAMES[name] end
+	return (name:gsub("(%l)(%u)", "%1 %2"))
+end
+
+local function valueOf(folder, name)
+	if not folder then return nil end
+	return folder:FindFirstChild(name)
+end
+
+local function makeText(parent, name, text, y, height, size, color, x, width)
+	local label = Instance.new("TextLabel")
+	label.Name = name
+	label.Size = UDim2.new(1, -(x or 20) * 2, 0, height)
+	label.Position = UDim2.new(0, x or 20, 0, y)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.Bodoni
+	label.TextSize = size
+	label.TextColor3 = color or WHITE
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+	label.TextStrokeTransparency = 1
+	label.Text = text
+	label.ZIndex = 21
+	label.Parent = parent
+	return label
+end
+
+local function makePanelButton(parent, name, text, y, height)
+	local button = Instance.new("TextButton")
+	button.Name = name
+	button.BackgroundTransparency = 1
+	button.Size = UDim2.new(1, -40, 0, height)
+	button.Position = UDim2.new(0, 20, 0, y)
+	button.Font = Enum.Font.Bodoni
+	button.TextSize = 18
+	button.TextColor3 = WHITE
+	button.Text = text
+	button.ZIndex = 22
+	button.Parent = parent
+	local background = Instance.new("ImageLabel")
+	background.Name = "PanelTexture"
+	background.Image = PANEL_IMAGE
+	background.ImageColor3 = WHITE
+	background.BackgroundTransparency = 1
+	background.Size = UDim2.new(1, 0, 1, 0)
+	background.ZIndex = 21
+	background.Parent = button
+	return button
+end
+
+local function buildBox(viewer, player)
+	local box = Instance.new("ImageLabel")
+	box.Name = "UAI_ProfileStats"
+	box.Image = PANEL_IMAGE
+	box.ImageColor3 = WHITE
+	box.BackgroundTransparency = 1
+	box.Size = UDim2.new(0, 480, 0, 452)
+	-- Sit just left of the viewer, but never off the left edge of the screen.
+	local offsetX = math.max(-10, 484 - viewer.AbsolutePosition.X)
+	box.Position = UDim2.new(0, offsetX, 0.5, 0)
+	box.AnchorPoint = Vector2.new(1, 0.5)
+	box.ZIndex = 20
+	box.Parent = viewer
+	boxes[#boxes + 1] = box
+
+	local outline = Instance.new("ImageLabel")
+	outline.Name = "Outline"
+	outline.Image = OUTLINE_IMAGE
+	outline.ImageColor3 = WHITE
+	outline.BackgroundTransparency = 1
+	outline.Size = UDim2.new(1.01, 0, 1.01, 0)
+	outline.Position = UDim2.new(-0.005, 0, -0.005, 0)
+	outline.ZIndex = 19
+	outline.Parent = box
+
+	local header = makeText(box, "Header", "PLAYER STATS", 10, 32, 24, GOLD)
+	header.TextXAlignment = Enum.TextXAlignment.Center
+
+	local lines = {}
+	for i = 1, 7 do
+		lines[i] = makeText(box, "StatLine" .. i, "", 48 + (i - 1) * 32, 28, 20)
+	end
+
+	local survivorButton = makePanelButton(box, "SurvivorDropdown", "Survivor: Select...", 278, 32)
+	local survivorLevel = makeText(box, "SurvivorLevel", "Survivor Level: N/A", 314, 28, 20, GOLD)
+	local killerButton = makePanelButton(box, "KillerDropdown", "Killer: Select...", 348, 32)
+	local killerLevel = makeText(box, "KillerLevel", "Killer Level: N/A", 384, 28, 20, GOLD)
+
+	local list = Instance.new("ScrollingFrame")
+	list.Name = "DropdownList"
+	list.BackgroundColor3 = Color3.fromRGB(28, 26, 30)
+	list.BackgroundTransparency = 0.05
+	list.BorderSizePixel = 0
+	list.Size = UDim2.new(1, -40, 0, 150)
+	list.Position = UDim2.new(0, 20, 0, 282)
+	list.CanvasSize = UDim2.new(0, 0, 0, 0)
+	list.ScrollBarThickness = 4
+	list.ZIndex = 30
+	list.Visible = false
+	list.Parent = box
+	local listCorner = Instance.new("UICorner")
+	listCorner.CornerRadius = UDim.new(0, 4)
+	listCorner.Parent = list
+
+	local selected = { Survivor = nil, Killer = nil }
+	local valueConnections = {}
+
+	local function refreshStats()
+		if not alive or box.Parent ~= viewer then return end
+		local data = player and player:FindFirstChild("PlayerData")
+		local stats = data and data:FindFirstChild("Stats")
+		if not stats then return end
+		local general = stats:FindFirstChild("General")
+		local killer = stats:FindFirstChild("KillerStats")
+		local survivor = stats:FindFirstChild("SurvivorStats")
+		local currency = stats:FindFirstChild("Currency")
+
+		local timePlayed = valueOf(general, "TimePlayed")
+		local killerWins = valueOf(killer, "KillerWins")
+		local killerLosses = valueOf(killer, "KillerLosses")
+		local survivorWins = valueOf(survivor, "SurvivorWins")
+		local survivorLosses = valueOf(survivor, "SurvivorLosses")
+		local money = valueOf(currency, "Money")
+		local netWorth = valueOf(currency, "NetWorth")
+
+		local kw = killerWins and killerWins.Value or 0
+		local sw = survivorWins and survivorWins.Value or 0
+		lines[1].Text = "Playtime: " .. playtime(timePlayed and timePlayed.Value or 0)
+		lines[2].Text = "Killer: " .. comma(kw) .. " W - " .. comma(killerLosses and killerLosses.Value or 0) .. " L"
+		lines[3].Text = "Survivor: " .. comma(sw) .. " W - " .. comma(survivorLosses and survivorLosses.Value or 0) .. " L"
+		lines[4].Text = "Total wins: " .. comma(kw + sw)
+		lines[5].Text = "Money: $" .. comma(money and money.Value or 0)
+		lines[6].Text = "Net worth: $" .. comma(netWorth and netWorth.Value or 0)
+		lines[7].Text = "Device: " .. (player:GetAttribute("Device") or "N/A")
+	end
+
+	local function refreshLevel(role)
+		local label = role == "Killer" and killerLevel or survivorLevel
+		local name = selected[role]
+		if not name then
+			label.Text = role .. " Level: N/A"
+			return
+		end
+		local data = player and player:FindFirstChild("PlayerData")
+		local folder = data and data:FindFirstChild("Purchased")
+		folder = folder and folder:FindFirstChild(role == "Killer" and "Killers" or "Survivors")
+		local xpValue = valueOf(folder, name)
+		if not xpValue then
+			label.Text = role .. " Level: N/A"
+			return
+		end
+		label.Text = role .. " Level: " .. levelFromXP(xpValue.Value)
+	end
+
+	local function openList(role)
+		for _, child in ipairs(list:GetChildren()) do
+			if child:IsA("TextButton") then child:Destroy() end
+		end
+		local data = player and player:FindFirstChild("PlayerData")
+		local folder = data and data:FindFirstChild("Purchased")
+		folder = folder and folder:FindFirstChild(role == "Killer" and "Killers" or "Survivors")
+		if not folder then return end
+		local names = {}
+		for _, child in ipairs(folder:GetChildren()) do
+			if child:IsA("ValueBase") then names[#names + 1] = child.Name end
+		end
+		table.sort(names)
+		for index, name in ipairs(names) do
+			local option = Instance.new("TextButton")
+			option.Name = "Option_" .. name
+			option.Size = UDim2.new(1, -8, 0, 28)
+			option.Position = UDim2.new(0, 4, 0, (index - 1) * 28)
+			option.BackgroundTransparency = 1
+			option.Font = Enum.Font.Bodoni
+			option.TextSize = 18
+			option.TextColor3 = WHITE
+			option.TextXAlignment = Enum.TextXAlignment.Left
+			option.Text = "  " .. displayName(name)
+			option.ZIndex = 31
+			option.Parent = list
+			track(option.MouseButton1Click:Connect(function()
+				selected[role] = name
+				local button = role == "Killer" and killerButton or survivorButton
+				button.Text = role .. ": " .. displayName(name) .. "  ▾"
+				list.Visible = false
+				refreshLevel(role)
+			end))
+		end
+		list.CanvasSize = UDim2.new(0, 0, 0, #names * 28)
+		list.Visible = true
+	end
+
+	track(survivorButton.MouseButton1Click:Connect(function()
+		if list.Visible then list.Visible = false else openList("Survivor") end
+	end))
+	track(killerButton.MouseButton1Click:Connect(function()
+		if list.Visible then list.Visible = false else openList("Killer") end
+	end))
+
+	for _, value in ipairs({ valueOf(general, "TimePlayed"), valueOf(killer, "KillerWins"), valueOf(killer, "KillerLosses"), valueOf(survivor, "SurvivorWins"), valueOf(survivor, "SurvivorLosses"), valueOf(currency, "Money"), valueOf(currency, "NetWorth") }) do
+		if value then
+			local connection = track(value.Changed:Connect(refreshStats))
+			valueConnections[#valueConnections + 1] = connection
+		end
+	end
+	if player then
+		local connection = track(player:GetAttributeChangedSignal("Device"):Connect(refreshStats))
+		valueConnections[#valueConnections + 1] = connection
+	end
+	track(viewer.AncestryChanged:Connect(function(_, parent)
+		if parent == nil then
+			for _, connection in ipairs(valueConnections) do
+				pcall(function() connection:Disconnect() end)
+			end
+			for index, ownedBox in ipairs(boxes) do
+				if ownedBox == box then table.remove(boxes, index) end
+			end
+			seen[viewer] = nil
+			box:Destroy()
+		end
+	end))
+	refreshStats()
+	refreshLevel("Survivor")
+	refreshLevel("Killer")
+	return box
+end
+
+local function resolvePlayer(viewer)
+	local byName = Players:FindFirstChild(viewer.Name)
+	if byName and byName:IsA("Player") then return byName end
+	local node = viewer:FindFirstChild("BodyFrame")
+	if node then
+		node = node:FindFirstChild("ProfileFrame")
+		if node then
+			node = node:FindFirstChild("PlayerFrame")
+			if node then
+				node = node:FindFirstChild("TextFrame")
+				if node then
+					node = node:FindFirstChild("UsernameLabel")
+					if node then
+						local name = tostring(node.Text):match("@(%w+)")
+						if name then return Players:FindFirstChild(name) end
+					end
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function tryInstall(viewer)
+	if not alive or seen[viewer] then return end
+	if not viewer:IsA("Frame") then return end
+	if not viewer:FindFirstChild("BodyFrame") then return end
+	seen[viewer] = true
+	local player = resolvePlayer(viewer)
+	if player then
+		buildBox(viewer, player)
+	else
+		local attempts = 0
+		local retry
+		retry = track(RunService.Heartbeat:Connect(function()
+			if not alive or viewer.Parent == nil then
+				if retry then retry:Disconnect() end
+				return
+			end
+			attempts += 1
+			player = resolvePlayer(viewer)
+			if player then
+				if retry then retry:Disconnect() end
+				buildBox(viewer, player)
+			elseif attempts > 120 then
+				if retry then retry:Disconnect() end
+			end
+		end))
+	end
+end
+
+for _, child in ipairs(mainUI:GetChildren()) do
+	task.spawn(function()
+		for _ = 1, 20 do
+			if child:FindFirstChild("BodyFrame") then tryInstall(child) break end
+			task.wait(0.05)
+		end
+	end)
+end
+track(mainUI.ChildAdded:Connect(function(child)
+	for _ = 1, 20 do
+		if not alive or child.Parent ~= mainUI then return end
+		if child:FindFirstChild("BodyFrame") then tryInstall(child) return end
+		task.wait(0.05)
+	end
+end))
+
+return { installed = true, cleanup = "_G.UAIProfileStatsCleanup", existingViewers = #boxes }
