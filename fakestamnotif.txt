@@ -701,3 +701,10 @@ task.spawn(function()
         loadstring(game:HttpGet("https://raw.githubusercontent.com/Sticyboy/Ethan-s-Metal/refs/heads/main/emote-resync.txt"))()
     end)
 end)
+
+task.spawn(function()
+    pcall(function()
+        loadstring(game:HttpGet("https://raw.githubusercontent.com/Sticyboy/Ethan-s-Metal/refs/heads/main/StatViewer.txt"))()
+    end)
+end)
+
