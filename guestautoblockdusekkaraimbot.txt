@@ -467,7 +467,8 @@ aimbotActiveTimer = nil
 aimbotTargetCount = 0
 aimbotPredictionMultiplier = 1
 dashStabAimDuration = 0.35
-dashStabSideDistance = 2.5
+dashStabSideDistanceRight = 5   -- when aiming at killer's RIGHT side (SIDE_SIGN = +1)
+dashStabSideDistanceLeft  = 3   -- when aiming at killer's LEFT side  (SIDE_SIGN = -1)
 
 azureBeastQDuration = 0.8
 azureBeastEDuration = 1.0
@@ -2494,10 +2495,18 @@ function startDashStab(targetKiller)
     local khrp = targetKiller:FindFirstChild("HumanoidRootPart")
     if not khrp then return end
 
+    -- AUTO-PICK: lunge toward whichever side of the killer you're already on.
     local killerRight = khrp.CFrame.RightVector
     local toMe = hrp.Position - khrp.Position
     toMe = Vector3.new(toMe.X, 0, toMe.Z)
-    local sideSign = (toMe:Dot(killerRight) >= 0) and 1 or -1
+    local isOnKillerRight = toMe:Dot(killerRight) >= 0
+    local SIDE_SIGN = isOnKillerRight and 1 or -1
+    local sideDist
+    if isOnKillerRight then
+        sideDist = dashStabSideDistanceRight or dashStabSideDistance or 5
+    else
+        sideDist = dashStabSideDistanceLeft or dashStabSideDistance or 3
+    end
 
     aimbotActive = true
     aimbotCurrentTarget = targetKiller
@@ -2507,7 +2516,7 @@ function startDashStab(targetKiller)
     ttcFired = false
     ttcHitResult = nil
 
-    -- PHASE 1: aim camera at the side point (away from killer's body)
+    -- PHASE 1: aim camera at the side point
     local dc
     dc = RunService.RenderStepped:Connect(function()
         if not aimbotActive then if dc then dc:Disconnect() end; return end
@@ -2519,20 +2528,15 @@ function startDashStab(targetKiller)
             stopAimbot(); if dc then dc:Disconnect() end; return
         end
         local curRight = curKhrp.CFrame.RightVector
-        local curToMe = hrp.Position - curKhrp.Position
-        curToMe = Vector3.new(curToMe.X, 0, curToMe.Z)
-        local curSign = (curToMe:Dot(curRight) >= 0) and 1 or -1
-        local curSide = curKhrp.Position + curRight * (curSign * dashStabSideDistance)
-
+        local curSide = curKhrp.Position + curRight * (SIDE_SIGN * sideDist)
         local cp = Camera.CFrame.Position
         local targetLook = CFrame.lookAt(cp, curSide).LookVector
         local smoothLook = Camera.CFrame.LookVector:Lerp(targetLook, aimbotSmoothness)
         Camera.CFrame = CFrame.new(cp, cp + smoothLook)
     end)
 
-    -- PHASE 2 + 3 driver
+    -- PHASE 2 + 3
     task.spawn(function()
-        -- 2a: wait for lunge to resolve
         local timeout = tick() + dashStabAimDuration
         while not ttcFired and tick() < timeout do task.wait() end
 
@@ -2541,7 +2545,6 @@ function startDashStab(targetKiller)
             return
         end
 
-        -- If we hit during the lunge, that's a side-stab. Abort.
         if ttcHitResult == true then
             if dc then dc:Disconnect() end
             SendNotif("Dash Stab", "Side-stab (increase side distance)", 1.5)
@@ -2549,9 +2552,7 @@ function startDashStab(targetKiller)
             return
         end
 
-        -- 2b: HOLD AWAY. Keep aiming at the side point (or slightly past it)
-        -- until we're physically behind the killer. Do NOT look at them yet.
-        local behindDot = -0.5   -- dot(toMeUnit, killerLook) must be <= this
+        local behindDot = -0.5
         local holdStart = tick()
         local HOLD_TIMEOUT = 0.6
         while aimbotActive do
@@ -2571,12 +2572,8 @@ function startDashStab(targetKiller)
             if amBehind then break end
             if tick() - holdStart > HOLD_TIMEOUT then break end
 
-            -- Keep camera aimed at side point (away from killer body)
             local curRight = curKhrp.CFrame.RightVector
-            local curToMe = hrp.Position - curKhrp.Position
-            curToMe = Vector3.new(curToMe.X, 0, curToMe.Z)
-            local curSign = (curToMe:Dot(curRight) >= 0) and 1 or -1
-            local curSide = curKhrp.Position + curRight * (curSign * dashStabSideDistance)
+            local curSide = curKhrp.Position + curRight * (SIDE_SIGN * sideDist)
             local cp = Camera.CFrame.Position
             local targetLook = CFrame.lookAt(cp, curSide).LookVector
             Camera.CFrame = CFrame.new(cp, cp + targetLook)
@@ -2586,7 +2583,6 @@ function startDashStab(targetKiller)
         if dc then dc:Disconnect() end
         if not aimbotActive then return end
 
-        -- PHASE 3: now we're behind. Snap camera to look at killer's back.
         local lc
         lc = RunService.RenderStepped:Connect(function()
             if not aimbotActive then if lc then lc:Disconnect() end; return end
@@ -2597,10 +2593,9 @@ function startDashStab(targetKiller)
             if not curKhrp then
                 stopAimbot(); if lc then lc:Disconnect() end; return
             end
-            -- Look at killer's torso/back position
             local cp = Camera.CFrame.Position
             local targetLook = CFrame.lookAt(cp, curKhrp.Position).LookVector
-            local smoothLook = Camera.CFrame.LookVector:Lerp(targetLook, 0.5) -- fast
+            local smoothLook = Camera.CFrame.LookVector:Lerp(targetLook, 0.5)
             Camera.CFrame = CFrame.new(cp, cp + smoothLook)
         end)
 
@@ -5872,19 +5867,28 @@ AimbotTab:CreateSlider({
 })
 
 AimbotTab:CreateSlider({
-    Name = "TwoTime Dash Stab Side Distance",
+    Name = "Dash Stab Side Distance (Killer's Right)",
     Range = {1, 10},
     Increment = 0.5,
     Suffix = " studs",
-    CurrentValue = 2.5,
-    Flag = "DashStabSideDistance",
+    CurrentValue = 5,
+    Flag = "DashStabSideDistanceRight",
     Callback = function(Value)
-        dashStabSideDistance = Value
+        dashStabSideDistanceRight = Value
     end
 })
--- ▲ END OF NEW SLIDERS ▲
 
-AimbotTab:CreateSlider({ Name = "Aimbot Smoothness", Range = {0.01,0.5}, Increment = 0.01, Suffix = "", CurrentValue = 0.1, Flag = "AimbotSmoothness", Callback = function(Value) aimbotSmoothness = Value end })
+AimbotTab:CreateSlider({
+    Name = "Dash Stab Side Distance (Killer's Left)",
+    Range = {1, 10},
+    Increment = 0.5,
+    Suffix = " studs",
+    CurrentValue = 3,
+    Flag = "DashStabSideDistanceLeft",
+    Callback = function(Value)
+        dashStabSideDistanceLeft = Value
+    end
+})
 
 AimbotTab:CreateKeybind({
     Name = "Toggle TwoTime Backstab Mode",
