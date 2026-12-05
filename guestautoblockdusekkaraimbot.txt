@@ -466,6 +466,8 @@ aimbotActive = false
 aimbotActiveTimer = nil
 aimbotTargetCount = 0
 aimbotPredictionMultiplier = 1
+dashStabAimDuration = 0.35
+dashStabSideDistance = 2.5
 
 azureBeastQDuration = 0.8
 azureBeastEDuration = 1.0
@@ -2364,6 +2366,27 @@ function setupNoliSoundHook()
     return true
 end
 
+-- Hook TTCollision to know exactly when the lunge resolves
+ttcFired = false
+ttcHitResult = nil
+local NetworkModule = require(ReplicatedStorage.Modules.Network.Network)
+local _origSetConnection = NetworkModule.SetConnection
+if not NetworkModule._ttcHooked then
+    NetworkModule._ttcHooked = true
+    NetworkModule.SetConnection = function(self, name, connType, fn)
+        if connType == "REMOTE_EVENT" and type(name) == "string"
+            and name == (lp.Name .. "TTCollision") then
+            local wrapped = function(hit)
+                ttcHitResult = hit
+                ttcFired = true
+                return fn(hit)
+            end
+            return _origSetConnection(self, name, connType, wrapped)
+        end
+        return _origSetConnection(self, name, connType, fn)
+    end
+end
+
 function startNoliAimbot()
     if not aimbotEnabled then return end
     if noliAimbotActive then return end
@@ -2466,44 +2489,129 @@ function startDashStab(targetKiller)
     if not char then return end
     local hrp = char:FindFirstChild("HumanoidRootPart")
     if not hrp then return end
+    if not aimbotEnabled then return end
+
+    local khrp = targetKiller:FindFirstChild("HumanoidRootPart")
+    if not khrp then return end
+
+    local killerRight = khrp.CFrame.RightVector
+    local toMe = hrp.Position - khrp.Position
+    toMe = Vector3.new(toMe.X, 0, toMe.Z)
+    local sideSign = (toMe:Dot(killerRight) >= 0) and 1 or -1
+
     aimbotActive = true
     aimbotCurrentTarget = targetKiller
     setShiftLock(true, true)
     createTargetSphere(targetKiller, Color3.fromRGB(0,255,0))
+
+    ttcFired = false
+    ttcHitResult = nil
+
+    -- PHASE 1: aim camera at the side point (away from killer's body)
     local dc
     dc = RunService.RenderStepped:Connect(function()
         if not aimbotActive then if dc then dc:Disconnect() end; return end
-        if not targetKiller or not targetKiller.Parent then stopAimbot(); if dc then dc:Disconnect() end; return end
-        local tp
-        if currentTargetSphere and currentTargetSphere.Parent then tp = currentTargetSphere.Position
-        else
-            local khrp = targetKiller:FindFirstChild("HumanoidRootPart")
-            if khrp then tp = khrp.Position else stopAimbot(); if dc then dc:Disconnect() end; return end
+        if not targetKiller or not targetKiller.Parent then
+            stopAimbot(); if dc then dc:Disconnect() end; return
         end
+        local curKhrp = targetKiller:FindFirstChild("HumanoidRootPart")
+        if not curKhrp then
+            stopAimbot(); if dc then dc:Disconnect() end; return
+        end
+        local curRight = curKhrp.CFrame.RightVector
+        local curToMe = hrp.Position - curKhrp.Position
+        curToMe = Vector3.new(curToMe.X, 0, curToMe.Z)
+        local curSign = (curToMe:Dot(curRight) >= 0) and 1 or -1
+        local curSide = curKhrp.Position + curRight * (curSign * dashStabSideDistance)
+
         local cp = Camera.CFrame.Position
-        local targetLook = CFrame.lookAt(cp, tp).LookVector
+        local targetLook = CFrame.lookAt(cp, curSide).LookVector
         local smoothLook = Camera.CFrame.LookVector:Lerp(targetLook, aimbotSmoothness)
         Camera.CFrame = CFrame.new(cp, cp + smoothLook)
     end)
-    task.delay(0.35, function()
-        if not aimbotActive then return end
-        setShiftLock(false, true)
-        if dc then dc:Disconnect() end
-        if currentTargetSphere then currentTargetSphere.Color = Color3.fromRGB(255,0,0) end
-        local bsConn
-        bsConn = RunService.Heartbeat:Connect(function()
-            if not aimbotActive then if bsConn then bsConn:Disconnect() end; return end
-            if not targetKiller or not targetKiller.Parent then stopAimbot(); if bsConn then bsConn:Disconnect() end; return end
-            local khrp = targetKiller:FindFirstChild("HumanoidRootPart")
-            if khrp then
-                local kl = khrp.CFrame.LookVector
-                if kl.Magnitude > 0 then hrp.CFrame = CFrame.lookAt(hrp.Position, hrp.Position + kl) end
+
+    -- PHASE 2 + 3 driver
+    task.spawn(function()
+        -- 2a: wait for lunge to resolve
+        local timeout = tick() + dashStabAimDuration
+        while not ttcFired and tick() < timeout do task.wait() end
+
+        if not aimbotActive then
+            if dc then dc:Disconnect() end
+            return
+        end
+
+        -- If we hit during the lunge, that's a side-stab. Abort.
+        if ttcHitResult == true then
+            if dc then dc:Disconnect() end
+            SendNotif("Dash Stab", "Side-stab (increase side distance)", 1.5)
+            stopAimbot()
+            return
+        end
+
+        -- 2b: HOLD AWAY. Keep aiming at the side point (or slightly past it)
+        -- until we're physically behind the killer. Do NOT look at them yet.
+        local behindDot = -0.5   -- dot(toMeUnit, killerLook) must be <= this
+        local holdStart = tick()
+        local HOLD_TIMEOUT = 0.6
+        while aimbotActive do
+            if not targetKiller or not targetKiller.Parent then break end
+            local curKhrp = targetKiller:FindFirstChild("HumanoidRootPart")
+            if not curKhrp then break end
+
+            local kPos = curKhrp.Position
+            local myPos = hrp.Position
+            local toMeV = Vector3.new(myPos.X - kPos.X, 0, myPos.Z - kPos.Z)
+            local kLook = Vector3.new(curKhrp.CFrame.LookVector.X, 0, curKhrp.CFrame.LookVector.Z)
+            local amBehind = false
+            if toMeV.Magnitude > 0.01 and kLook.Magnitude > 0.01 then
+                amBehind = (toMeV.Unit):Dot(kLook.Unit) <= behindDot
             end
+
+            if amBehind then break end
+            if tick() - holdStart > HOLD_TIMEOUT then break end
+
+            -- Keep camera aimed at side point (away from killer body)
+            local curRight = curKhrp.CFrame.RightVector
+            local curToMe = hrp.Position - curKhrp.Position
+            curToMe = Vector3.new(curToMe.X, 0, curToMe.Z)
+            local curSign = (curToMe:Dot(curRight) >= 0) and 1 or -1
+            local curSide = curKhrp.Position + curRight * (curSign * dashStabSideDistance)
+            local cp = Camera.CFrame.Position
+            local targetLook = CFrame.lookAt(cp, curSide).LookVector
+            Camera.CFrame = CFrame.new(cp, cp + targetLook)
+            task.wait()
+        end
+
+        if dc then dc:Disconnect() end
+        if not aimbotActive then return end
+
+        -- PHASE 3: now we're behind. Snap camera to look at killer's back.
+        local lc
+        lc = RunService.RenderStepped:Connect(function()
+            if not aimbotActive then if lc then lc:Disconnect() end; return end
+            if not targetKiller or not targetKiller.Parent then
+                stopAimbot(); if lc then lc:Disconnect() end; return
+            end
+            local curKhrp = targetKiller:FindFirstChild("HumanoidRootPart")
+            if not curKhrp then
+                stopAimbot(); if lc then lc:Disconnect() end; return
+            end
+            -- Look at killer's torso/back position
+            local cp = Camera.CFrame.Position
+            local targetLook = CFrame.lookAt(cp, curKhrp.Position).LookVector
+            local smoothLook = Camera.CFrame.LookVector:Lerp(targetLook, 0.5) -- fast
+            Camera.CFrame = CFrame.new(cp, cp + smoothLook)
         end)
-        task.delay(0.4, function()
-            aimbotActive = false; aimbotCurrentTarget = nil
-            if bsConn then bsConn:Disconnect() end
-            if currentTargetSphere then pcall(function() currentTargetSphere:Destroy() end); currentTargetSphere = nil end
+
+        task.delay(0.35, function()
+            aimbotActive = false
+            aimbotCurrentTarget = nil
+            if lc then lc:Disconnect() end
+            if currentTargetSphere then
+                pcall(function() currentTargetSphere:Destroy() end)
+                currentTargetSphere = nil
+            end
         end)
     end)
 end
@@ -5749,6 +5857,34 @@ twoTimeBackstabToggle = AimbotTab:CreateToggle({
         SendNotif("TwoTime", Value and "Facing Same Side TRUE" or "Facing Same Side FALSE", 1)
     end
 })
+
+-- ▼ ADD THESE TWO SLIDERS HERE ▼
+AimbotTab:CreateSlider({
+    Name = "TwoTime Dash Stab Aim Duration",
+    Range = {0.05, 0.5},
+    Increment = 0.05,
+    Suffix = "s",
+    CurrentValue = 0.35,
+    Flag = "DashStabAimDuration",
+    Callback = function(Value)
+        dashStabAimDuration = Value
+    end
+})
+
+AimbotTab:CreateSlider({
+    Name = "TwoTime Dash Stab Side Distance",
+    Range = {1, 10},
+    Increment = 0.5,
+    Suffix = " studs",
+    CurrentValue = 2.5,
+    Flag = "DashStabSideDistance",
+    Callback = function(Value)
+        dashStabSideDistance = Value
+    end
+})
+-- ▲ END OF NEW SLIDERS ▲
+
+AimbotTab:CreateSlider({ Name = "Aimbot Smoothness", Range = {0.01,0.5}, Increment = 0.01, Suffix = "", CurrentValue = 0.1, Flag = "AimbotSmoothness", Callback = function(Value) aimbotSmoothness = Value end })
 
 AimbotTab:CreateKeybind({
     Name = "Toggle TwoTime Backstab Mode",
