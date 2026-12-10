@@ -1,7 +1,3 @@
-if not game:IsLoaded() then
- pcall(function() game.Loaded:Wait() end)
-end
-
 local TDS = loadstring(game:HttpGet("https://getaether.cc/loader.lua"))()
 
 TDS:Loadout("Soldier", "Shotgunner", "None", "None", "None")
