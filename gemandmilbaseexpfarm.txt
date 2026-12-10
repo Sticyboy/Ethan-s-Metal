@@ -1,0 +1,178 @@
+local TDS = loadstring(game:HttpGet("https://raw.githubusercontent.com/DuxiiT/auto-strat/refs/heads/main/Library.lua"))()
+
+TDS:Loadout("Military Base", "Shotgunner", "Soldier", "Farm", "Boomerang")
+TDS:Mode("Hardcore")
+TDS:GameInfo("Wretched Front", {})
+
+TDS:Place("Farm", -10.609535217285156, 1.5407179594039917, 22.98275375366211)
+TDS:Place("Farm", -10.533010482788086, 1.5468151569366455, 26.541324615478516)
+TDS:Place("Farm", -10.430805206298828, 1.5037199258804321, 30.062671661376953)
+TDS:Ready()
+
+-- [ Wave 1 ] --
+TDS:Upgrade(1)
+TDS:Upgrade(2)
+TDS:VoteSkip(1)
+TDS:Place("Farm", -13.658939361572266, 1.569573998451233, 24.808307647705078)
+
+-- [ Wave 2 ] --
+TDS:Upgrade(4)
+TDS:Upgrade(3)
+TDS:VoteSkip(2)
+TDS:Place("Farm", -15.227885246276855, 1.558032751083374, 28.006797790527344)
+
+-- [ Wave 3 ] --
+TDS:Upgrade(5)
+TDS:Place("Farm", -13.77558708190918, 1.5428334474563599, 31.205698013305664)
+TDS:VoteSkip(3)
+TDS:Place("Boomerang", 9.57227611541748, 1.2931932210922241, 22.48839569091797)
+
+-- [ Wave 4 ] --
+TDS:Upgrade(7)
+TDS:VoteSkip(4)
+TDS:Upgrade(7)
+
+-- [ Wave 5 ] --
+TDS:Upgrade(6)
+TDS:VoteSkip(5)
+TDS:Upgrade(1)
+
+-- [ Wave 6 ] --
+TDS:Upgrade(4)
+TDS:Upgrade(2)
+TDS:VoteSkip(6)
+TDS:Upgrade(5)
+
+-- [ Wave 7 ] --
+TDS:Upgrade(3)
+TDS:Upgrade(6)
+TDS:VoteSkip(7)
+TDS:Place("Farm", -10.458405494689941, 1.4389431476593018, 33.58243179321289)
+TDS:Place("Farm", -13.921459197998047, 1.4251435995101929, 34.71479797363281)
+
+-- [ Wave 8 ] --
+TDS:Upgrade(8)
+TDS:Upgrade(8)
+TDS:Upgrade(9)
+TDS:Upgrade(9)
+TDS:VoteSkip(8)
+TDS:Place("Farm", -10.529098510742188, 1.348778247833252, 37.16423797607422)
+TDS:Upgrade(10)
+
+-- [ Wave 9 ] --
+TDS:Upgrade(10)
+TDS:Upgrade(10)
+TDS:Place("Farm", -13.975465774536133, 1.2604124546051025, 38.22940444946289)
+TDS:VoteSkip(9)
+TDS:Upgrade(11)
+TDS:Upgrade(11)
+
+-- [ Wave 10 ] --
+TDS:Upgrade(7)
+TDS:VoteSkip(10)
+TDS:Place("Boomerang", 6.5714874267578125, 1.3405578136444092, 22.605636596679688)
+
+-- [ Wave 11 ] --
+TDS:Upgrade(12)
+TDS:Upgrade(12)
+TDS:VoteSkip(11)
+TDS:Upgrade(12)
+
+-- [ Wave 12 ] --
+TDS:VoteSkip(12)
+TDS:Upgrade(11)
+TDS:Upgrade(8)
+TDS:Upgrade(6)
+
+-- [ Wave 13 ] --
+TDS:Upgrade(3)
+TDS:Upgrade(9)
+TDS:Place("Shotgunner", 6.499102592468262, 1.3883739709854126, 27.752946853637695)
+TDS:Upgrade(13)
+TDS:VoteSkip(13)
+TDS:Place("Shotgunner", 6.528660774230957, 1.3748068809509277, 30.258039474487305)
+TDS:Upgrade(14)
+TDS:Upgrade(14)
+
+-- [ Wave 14 ] --
+TDS:Upgrade(13)
+TDS:Place("Shotgunner", 3.902402877807617, 1.4131736755371094, 27.768754959106445)
+TDS:Place("Shotgunner", 3.9719667434692383, 1.418148398399353, 30.368253707885742)
+TDS:Upgrade(15)
+TDS:Upgrade(15)
+TDS:VoteSkip(14)
+TDS:Upgrade(16)
+TDS:Upgrade(16)
+
+-- [ Wave 15 ] --
+TDS:Upgrade(2)
+TDS:Upgrade(5)
+TDS:Upgrade(4)
+TDS:Upgrade(1)
+TDS:VoteSkip(15)
+
+-- [ Wave 16 ] --
+TDS:Place("Soldier", 7.864988327026367, 1.058650016784668, 19.882801055908203)
+TDS:Upgrade(17)
+TDS:Upgrade(17)
+TDS:VoteSkip(16)
+
+-- [ Wave 17 ] --
+TDS:Upgrade(17)
+TDS:VoteSkip(17)
+
+-- [ Wave 18 ] --
+TDS:Upgrade(17)
+TDS:VoteSkip(18)
+
+-- [ Wave 19 ] --
+TDS:Place("Soldier", 4.8458709716796875, 1.2063974142074585, 20.0538272857666)
+TDS:Upgrade(18)
+TDS:VoteSkip(19)
+TDS:Upgrade(18)
+
+-- [ Wave 20 ] --
+TDS:VoteSkip(20)
+TDS:Upgrade(18)
+
+-- [ Wave 21 ] --
+TDS:VoteSkip(21)
+
+-- [ Wave 22 ] --
+TDS:Place("Military Base", 11.6965913772583, 1.2736878395080566, 25.94317626953125)
+TDS:Upgrade(19)
+TDS:VoteSkip(22)
+
+-- [ Wave 23 ] --
+TDS:Upgrade(19)
+TDS:VoteSkip(23)
+TDS:Upgrade(18)
+
+-- [ Wave 24 ] --
+TDS:VoteSkip(24)
+
+-- [ Wave 25 ] --
+TDS:VoteSkip(25)
+TDS:Upgrade(19)
+
+-- [ Wave 26 ] --
+TDS:Upgrade(13)
+TDS:Upgrade(13)
+TDS:VoteSkip(26)
+TDS:Upgrade(15)
+TDS:Upgrade(15)
+TDS:Upgrade(16)
+TDS:Upgrade(14)
+
+-- [ Wave 27 ] --
+TDS:Upgrade(16)
+TDS:Upgrade(14)
+TDS:Place("Shotgunner", 6.420608043670654, 0.6672664880752563, 17.396387100219727)
+TDS:Upgrade(20)
+TDS:Upgrade(20)
+TDS:VoteSkip(27)
+TDS:Upgrade(20)
+
+-- [ Wave 28 ] --
+TDS:Upgrade(20)
+TDS:VoteSkip(28)
