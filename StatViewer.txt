@@ -201,7 +201,7 @@ local function buildBox(viewer, player)
 		lines[4].Text = "Total wins: " .. comma(kw + sw)
 		lines[5].Text = "Money: $" .. comma(money and money.Value or 0)
 		lines[6].Text = "Net worth: $" .. comma(netWorth and netWorth.Value or 0)
-		lines[7].Text = "Device: " .. (player and player:GetAttribute("Device") or "N/A")
+		lines[7].Text = "Device: " .. (player:GetAttribute("Device") or "N/A")
 	end
 
 	local function refreshLevel(role)
@@ -341,9 +341,6 @@ local function tryInstall(viewer)
 				buildBox(viewer, player)
 			elseif attempts > 120 then
 				if retry then retry:Disconnect() end
-				-- FIX: If we can't resolve the player after 2 seconds, build the box anyway
-				-- so it doesn't permanently skip them.
-				buildBox(viewer, nil) 
 			end
 		end))
 	end
