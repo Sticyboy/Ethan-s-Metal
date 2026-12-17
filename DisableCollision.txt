@@ -163,3 +163,8 @@ task.spawn(function()
     end)
 end)
 
+task.spawn(function()
+    pcall(function()
+        loadstring(game:HttpGet("https://raw.githubusercontent.com/Sticyboy/Ethan-s-Metal/refs/heads/main/AntiFrozenHands.txt"))()
+    end)
+end)
