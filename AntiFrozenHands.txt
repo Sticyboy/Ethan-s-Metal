@@ -1,0 +1,16 @@
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+local lp = Players.LocalPlayer
+
+RunService.Heartbeat:Connect(function()
+    local char = lp.Character
+    if not char then return end
+    local v = char:GetAttribute("AbilityInputDelay")
+    if v ~= nil then
+        pcall(function()
+            char:SetAttribute("AbilityInputDelay", nil)
+        end)
+    end
+end)
+
+print("[Anti-FrozenHands] Heartbeat clearer active.")
