@@ -1,0 +1,554 @@
+-- ============================================================
+-- MLG John Doe -> custom avatar appearance + config patches
+-- Client-side only. Wrapped for direct executor use.
+-- ============================================================
+
+local mod = (function()
+-- MLG John Doe -> custom avatar appearance, client-side only.
+return function(context)
+	local Players = game:GetService("Players")
+	local RunService = game:GetService("RunService")
+	local ReplicatedStorage = game:GetService("ReplicatedStorage")
+	local AVATAR_USER_ID = 3977397731
+
+	-- ============================================================
+	-- CLIENT-SIDE CONFIG PATCH
+	-- ============================================================
+	local function patchMLGConfig()
+		local path = ReplicatedStorage:FindFirstChild("Assets")
+		if not path then return end
+		path = path:FindFirstChild("Skins")
+		if not path then return end
+		path = path:FindFirstChild("Killers")
+		if not path then return end
+		path = path:FindFirstChild("JohnDoe")
+		if not path then return end
+		path = path:FindFirstChild("MLGJohnDoe")
+		if not path then return end
+		path = path:FindFirstChild("Config")
+		if not path then return end
+
+		local ok, cfg = pcall(require, path)
+		if not ok or type(cfg) ~= "table" then
+			warn("[mlg-avatar] could not require MLGJohnDoe Config: " .. tostring(cfg))
+			return
+		end
+
+		cfg.DisplayName = "Medic Maniac"
+		cfg.Description = "Banned, but not gone"
+		cfg.IntroText = "I HAVE ANGER ISSUES!"
+		cfg.RenderImage = "https://www.roblox.com/headshot-thumbnail/image?userId=3977397731&width=420&height=420&format=png"
+		print("[mlg-avatar] Config patched: DisplayName='Medic Maniac', Description='Banned, but not gone', IntroText='I HAVE ANGER ISSUES!', RenderImage=MedicManiacyt headshot")
+	end
+
+	patchMLGConfig()
+	-- ============================================================
+
+	local templates = nil        -- appearance harvested from the target avatar
+	local records = {}           -- character Model -> per-character state
+
+	local function newRecord()
+		return {
+			hidden = {},       -- part -> original parent
+			propRestore = {},  -- { inst, prop, value }
+			added = {},        -- instances attached for the replacement avatar
+			savedColors = {},  -- base part -> original Color
+			applied = false,
+		}
+	end
+
+	local function restoreRecord(rec)
+		for i = #rec.added, 1, -1 do
+			local inst = rec.added[i]
+			if inst then
+				pcall(function()
+					inst:Destroy()
+				end)
+			end
+			rec.added[i] = nil
+		end
+		for _, item in ipairs(rec.propRestore) do
+			pcall(function()
+				item.inst[item.prop] = item.value
+			end)
+		end
+		rec.propRestore = {}
+		for part, color in pairs(rec.savedColors) do
+			pcall(function()
+				part.Color = color
+			end)
+			rec.savedColors[part] = nil
+		end
+		for part, parent in pairs(rec.hidden) do
+			if part.Parent == nil then
+				pcall(function()
+					part.Parent = parent
+				end)
+			end
+			rec.hidden[part] = nil
+		end
+		rec.applied = false
+	end
+
+	local function restoreAll()
+		for _, rec in pairs(records) do
+			restoreRecord(rec)
+		end
+		for ch in pairs(records) do
+			records[ch] = nil
+		end
+	end
+
+	-- The MLG rig has a Torso ColoredGlow emitter that is never removed, so the
+	-- check keeps working after the Cube and other parts have been hidden.
+	local function isMLG(char)
+		local rightArm = char:FindFirstChild("Right Arm")
+		if rightArm and rightArm:FindFirstChild("Cube.008_Cube.009") then
+			return true
+		end
+		local torso = char:FindFirstChild("Torso")
+		if torso then
+			for _, c in ipairs(torso:GetChildren()) do
+				if c.Name == "ColoredGlow" then
+					return true
+				end
+			end
+		end
+		return false
+	end
+
+	local function collectExtras(char)
+		local list, seen = {}, {}
+		local function add(inst)
+			if inst and not seen[inst] then
+				seen[inst] = true
+				list[#list + 1] = inst
+			end
+		end
+
+		local rightArm = char:FindFirstChild("Right Arm")
+		if rightArm then
+			add(rightArm:FindFirstChild("Folder")) -- hands, eyeballs, doge, Doritos, Union
+			for _, c in ipairs(rightArm:GetChildren()) do
+				if c:IsA("MeshPart") and (c.Name == "MeshPart" or c.Name == "Cube.008_Cube.009") then
+					add(c)
+				elseif c.Name == "Handle" then
+					add(c)
+				end
+			end
+		end
+
+		local leftArm = char:FindFirstChild("Left Arm")
+		if leftArm then
+			add(leftArm:FindFirstChild("Left Claws"))
+			for _, c in ipairs(leftArm:GetChildren()) do
+				if c.Name == "Part" and c:IsA("MeshPart") then
+					add(c)
+				end
+			end
+		end
+
+		local head = char:FindFirstChild("Head")
+		if head then
+			for _, c in ipairs(head:GetChildren()) do
+				if c.Name == "Handle" then
+					add(c)
+				end
+			end
+		end
+
+		local torso = char:FindFirstChild("Torso")
+		if torso then
+			for _, c in ipairs(torso:GetChildren()) do
+				if c.Name == "Part" and c:IsA("MeshPart") then
+					add(c)
+				end
+			end
+		end
+
+		for _, legName in ipairs({ "Right Leg", "Left Leg" }) do
+			local leg = char:FindFirstChild(legName)
+			if leg then
+				for _, c in ipairs(leg:GetChildren()) do
+					if c:IsA("MeshPart") and (c.Name == "Part" or c.Name:find("Corruption") ~= nil) then
+						add(c)
+					end
+				end
+			end
+		end
+
+		return list
+	end
+
+	local function hidePart(rec, part)
+		local parent = part.Parent
+		if not parent then
+			return false
+		end
+		rec.hidden[part] = parent
+		part.Parent = nil
+		return true
+	end
+
+	local function hideMLGVisuals(rec, char)
+		local count = 0
+		for _, part in ipairs(collectExtras(char)) do
+			if hidePart(rec, part) then
+				count = count + 1
+			end
+		end
+		for _, bpName in ipairs({ "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" }) do
+			local bp = char:FindFirstChild(bpName)
+			if bp then
+				for _, c in ipairs(bp:GetChildren()) do
+					if c:IsA("BasePart") and hidePart(rec, c) then
+						count = count + 1
+					end
+				end
+			end
+		end
+		local head = char:FindFirstChild("Head")
+		if head then
+			local face = head:FindFirstChild("john face")
+			if face and hidePart(rec, face) then
+				count = count + 1
+			end
+		end
+		local torso = char:FindFirstChild("Torso")
+		if torso then
+			for _, c in ipairs(torso:GetChildren()) do
+				if c:IsA("ParticleEmitter") and c.Name == "ColoredGlow" and c.Enabled then
+					rec.propRestore[#rec.propRestore + 1] = { inst = c, prop = "Enabled", value = true }
+					c.Enabled = false
+				end
+			end
+		end
+		for _, name in ipairs({ "Left Arm", "Right Arm" }) do
+			local part = char:FindFirstChild(name)
+			if part and part:IsA("BasePart") and part.Transparency ~= 0 then
+				rec.propRestore[#rec.propRestore + 1] = { inst = part, prop = "Transparency", value = part.Transparency }
+				part.Transparency = 0
+			end
+		end
+		return count
+	end
+
+	local function prepareTemplates()
+		local target = Players:CreateHumanoidModelFromUserId(AVATAR_USER_ID)
+		if not target then
+			warn("[mlg-avatar] could not create target avatar model")
+			return false
+		end
+		local ok, err = pcall(function()
+			local misc = {}
+			for _, cls in ipairs({ "CharacterMesh", "Shirt", "Pants", "BodyColors" }) do
+				local src = target:FindFirstChildOfClass(cls)
+				if src then
+					misc[#misc + 1] = src:Clone()
+				end
+			end
+
+			local partSizes = {}
+			for _, partName in ipairs({ "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" }) do
+				local p = target:FindFirstChild(partName)
+				if p and p:IsA("BasePart") then
+					partSizes[partName] = p.Size
+				end
+			end
+			local accessories = {}
+			for _, acc in ipairs(target:GetChildren()) do
+				if acc:IsA("Accessory") then
+					local handle = acc:FindFirstChild("Handle")
+					local weld
+					if handle then
+						for _, w in ipairs(handle:GetChildren()) do
+							if w:IsA("Weld") and (w.Part0 == handle or w.Part1 == handle) then
+								weld = w
+								break
+							end
+						end
+					end
+					if weld then
+						local clone = acc:Clone()
+						for _, d in ipairs(clone:GetDescendants()) do
+							if d:IsA("Weld") or d:IsA("WeldConstraint") then
+								d:Destroy()
+							end
+						end
+						local other = (weld.Part0 == handle) and weld.Part1 or weld.Part0
+						local rel
+						if weld.Part0 == handle then
+							rel = weld.C1 * weld.C0:Inverse()
+						else
+							rel = weld.C0 * weld.C1:Inverse()
+						end
+						accessories[#accessories + 1] = {
+							accessory = clone,
+							partName = other and other.Name or "Head",
+							name = weld.Name,
+							rel = rel,
+						}
+					end
+				end
+			end
+			assert(#accessories > 0, "no accessories harvested")
+			templates = { misc = misc, accessories = accessories, partSizes = partSizes }
+		end)
+		target:Destroy()
+		if not ok then
+			warn("[mlg-avatar] template preparation failed: " .. tostring(err))
+			return false
+		end
+		return true
+	end
+
+	local function applyAvatar(char)
+		local rec = records[char]
+		if not rec or rec.applied then
+			return
+		end
+		local hum = char:FindFirstChildOfClass("Humanoid")
+		if not hum then
+			return
+		end
+		local hiddenCount = hideMLGVisuals(rec, char)
+		local applied = false
+		if templates then
+			for _, name in ipairs({ "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" }) do
+				local part = char:FindFirstChild(name)
+				if part and part:IsA("BasePart") then
+					rec.savedColors[part] = part.Color
+				end
+			end
+			local head = char:FindFirstChild("Head")
+			local ok, err = pcall(function()
+				local function addInst(inst)
+					inst.Parent = char
+					rec.added[#rec.added + 1] = inst
+				end
+				for _, tmpl in ipairs(templates.misc) do
+					addInst(tmpl:Clone())
+				end
+				if head then
+					for _, item in ipairs(templates.accessories) do
+						local attach = char:FindFirstChild(item.partName) or head
+						if attach and attach:IsA("BasePart") then
+							local targetSize = templates.partSizes[item.partName]
+							local f = Vector3.new(1, 1, 1)
+							if targetSize then
+								f = Vector3.new(
+									attach.Size.X / targetSize.X,
+									attach.Size.Y / targetSize.Y,
+									attach.Size.Z / targetSize.Z
+								)
+							end
+							local acc = item.accessory:Clone()
+							for _, d in ipairs(acc:GetDescendants()) do
+								if d:IsA("Weld") or d:IsA("WeldConstraint") then
+									d:Destroy()
+								elseif d:IsA("SpecialMesh") then
+									d.Scale = Vector3.new(d.Scale.X * f.X, d.Scale.Y * f.Y, d.Scale.Z * f.Z)
+								end
+							end
+							addInst(acc)
+							local handle = acc:FindFirstChild("Handle")
+							if handle then
+								local relPos = item.rel.Position
+								local scaledRel = CFrame.new(relPos.X * f.X, relPos.Y * f.Y, relPos.Z * f.Z) * (item.rel - relPos)
+								local w = Instance.new("Weld")
+								w.Name = item.name
+								w.Part0 = attach
+								w.Part1 = handle
+								w.C0 = scaledRel
+								w.C1 = CFrame.new()
+								w.Parent = attach
+								rec.added[#rec.added + 1] = w
+							end
+						end
+					end
+				end
+			end)
+			if ok then
+				applied = true
+			else
+				warn("[mlg-avatar] attaching avatar failed on " .. char:GetFullName() .. ": " .. tostring(err))
+				for i = #rec.added, 1, -1 do
+					local inst = rec.added[i]
+					if inst then
+						pcall(function()
+							inst:Destroy()
+						end)
+					end
+					rec.added[i] = nil
+				end
+				for part, color in pairs(rec.savedColors) do
+					pcall(function()
+						part.Color = color
+					end)
+					rec.savedColors[part] = nil
+				end
+			end
+		else
+			warn("[mlg-avatar] avatar templates unavailable; hiding only")
+		end
+		if applied then
+			rec.applied = true
+		end
+		print(string.format("[mlg-avatar] %s: hid %d MLG parts, avatar applied=%s (%d accessories)", char:GetFullName(), hiddenCount, tostring(applied), templates and #templates.accessories or 0))
+	end
+
+	local function considerModel(ch)
+		if not ch or not ch:IsA("Model") or records[ch] then
+			return
+		end
+		if ch:IsDescendantOf(workspace) and isMLG(ch) then
+			records[ch] = newRecord()
+		end
+	end
+
+	local function considerAncestor(obj)
+		local a = obj
+		while a and a ~= workspace do
+			if a:IsA("Model") and a:FindFirstChildOfClass("Humanoid") then
+				considerModel(a)
+				break
+			end
+			a = a.Parent
+		end
+	end
+
+	local okStart, errStart = pcall(function()
+		assert(prepareTemplates(), "template preparation failed")
+	end)
+	if not okStart then
+		warn("[mlg-avatar] startup preparation failed: " .. tostring(errStart))
+	end
+
+	for _, pl in ipairs(Players:GetPlayers()) do
+		considerModel(pl.Character)
+	end
+	local okScan, errScan = pcall(function()
+		for _, d in ipairs(workspace:GetDescendants()) do
+			if d:IsA("Humanoid") then
+				considerModel(d.Parent)
+			end
+		end
+	end)
+	if not okScan then
+		warn("[mlg-avatar] initial character scan failed: " .. tostring(errScan))
+	end
+
+	context:Connect(workspace.DescendantAdded, function(d)
+		if d:IsA("Humanoid") then
+			considerModel(d.Parent)
+		elseif d.Name == "Cube.008_Cube.009" or d.Name == "ColoredGlow" then
+			considerAncestor(d)
+		end
+	end)
+
+	local function ensure()
+		if not context:IsAlive() then
+			return
+		end
+		for _, pl in ipairs(Players:GetPlayers()) do
+			considerModel(pl.Character)
+		end
+		local dead = {}
+		for ch in pairs(records) do
+			if not ch.Parent or not ch:IsDescendantOf(workspace) or not isMLG(ch) then
+				dead[#dead + 1] = ch
+			end
+		end
+		for _, ch in ipairs(dead) do
+			restoreRecord(records[ch])
+			records[ch] = nil
+		end
+		for ch, rec in pairs(records) do
+			if not rec.applied then
+				if ch:FindFirstChildOfClass("Humanoid") then
+					applyAvatar(ch)
+				end
+			else
+				local count = hideMLGVisuals(rec, ch)
+				if count > 0 then
+					print(string.format("[mlg-avatar] re-hid %d MLG parts on %s", count, ch:GetFullName()))
+				end
+			end
+		end
+	end
+
+	local since = 0
+	context:Connect(RunService.Heartbeat, function(dt)
+		since = since + dt
+		if since < 0.4 then
+			return
+		end
+		since = 0
+		local ok, err = pcall(ensure)
+		if not ok then
+			warn("[mlg-avatar] " .. tostring(err))
+		end
+	end)
+	context:OnDestroy(restoreAll)
+
+	ensure()
+end
+end)()
+
+-- ============================================================
+-- Standalone context shim
+-- ============================================================
+local shim = {}
+local shimConnections = {}
+local shimDestroyed = false
+local shimDestroyCallbacks = {}
+
+function shim:Connect(signal, fn)
+	local conn
+	conn = signal:Connect(function(...)
+		if shimDestroyed then
+			if conn then conn:Disconnect() end
+			return
+		end
+		local ok, err = pcall(fn, ...)
+		if not ok then
+			warn("[mlg-avatar] handler error: " .. tostring(err))
+		end
+	end)
+	shimConnections[#shimConnections + 1] = conn
+	return conn
+end
+
+function shim:OnDestroy(fn)
+	shimDestroyCallbacks[#shimDestroyCallbacks + 1] = fn
+end
+
+function shim:IsAlive()
+	return not shimDestroyed
+end
+
+function shim:Destroy()
+	if shimDestroyed then return end
+	shimDestroyed = true
+	for i = #shimConnections, 1, -1 do
+		local c = shimConnections[i]
+		if c and c.Disconnect then pcall(function() c:Disconnect() end) end
+		shimConnections[i] = nil
+	end
+	for i = #shimDestroyCallbacks, 1, -1 do
+		local fn = shimDestroyCallbacks[i]
+		if fn then pcall(fn) end
+		shimDestroyCallbacks[i] = nil
+	end
+end
+
+_G._mlgAvatarShim = shim
+
+local ok, err = pcall(function()
+	mod(shim)
+end)
+if not ok then
+	warn("[mlg-avatar] mod failed to start: " .. tostring(err))
+end
+
+print("[mlg-avatar] standalone loader active. Run _G._mlgAvatarShim:Destroy() to stop.")
