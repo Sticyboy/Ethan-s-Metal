@@ -506,6 +506,104 @@ return function(context)
 	end
 
 	-- ============================================================
+	-- ETHAN AURA: cyan torso aura + floating 67 texts
+	-- Styled after the regular John Doe MainRig torso effects.
+	-- ============================================================
+	local function addEthanAura(rec, char)
+		local torso = char:FindFirstChild("Torso")
+		if not torso then return end
+		local sourceAssets = ReplicatedStorage:FindFirstChild("Assets")
+		local johnAssets = sourceAssets and sourceAssets:FindFirstChild("Killers")
+		local johnDoe = johnAssets and johnAssets:FindFirstChild("JohnDoe")
+		local mainRig = johnDoe and johnDoe:FindFirstChild("MainRig")
+		local sourceTorso = mainRig and mainRig:FindFirstChild("Torso")
+
+		local cyan = Color3.fromRGB(0, 225, 255)
+		local lightCyan = Color3.fromRGB(125, 247, 255)
+		local cyanSequence = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, cyan),
+			ColorSequenceKeypoint.new(0.55, lightCyan),
+			ColorSequenceKeypoint.new(1, cyan),
+		})
+
+		if sourceTorso then
+			for _, emitter in ipairs(sourceTorso:GetChildren()) do
+				if emitter:IsA("ParticleEmitter")
+					and (emitter.Name == "Aura" or emitter.Name == "SpecsOrbs" or emitter.Name == "SpecsOrbs5") then
+					local clone = emitter:Clone()
+					clone.Name = "EthanCyan_" .. emitter.Name
+					clone.Color = cyanSequence
+					clone.Enabled = true
+					clone.Parent = torso
+					rec.added[#rec.added + 1] = clone
+				end
+			end
+		end
+
+		-- Floating cyan "67" labels around the torso (3D billboards).
+		local labels = {}
+		local labelCount = 10
+		for i = 1, labelCount do
+			local phase = ((i - 1) / labelCount) * math.pi * 2
+			local rx = 1.85 + ((i % 3) * 0.16)
+			local rz = 1.25 + ((i % 2) * 0.18)
+			local yBase = -0.95 + ((i - 1) / (labelCount - 1)) * 1.95
+
+			local attachment = Instance.new("Attachment")
+			attachment.Name = "EthanCyan_67Anchor_" .. i
+			attachment.Position = Vector3.new(rx * math.cos(phase), yBase, rz * math.sin(phase))
+			attachment.Parent = torso
+
+			local gui = Instance.new("BillboardGui")
+			gui.Name = "EthanCyan_67Gui"
+			gui.Size = UDim2.fromOffset(32, 18)
+			gui.AlwaysOnTop = false
+			gui.MaxDistance = 70
+			gui.ResetOnSpawn = false
+			gui.LightInfluence = 0
+			gui.Adornee = attachment
+
+			local label = Instance.new("TextLabel")
+			label.Name = "Number67"
+			label.BackgroundTransparency = 1
+			label.Size = UDim2.fromScale(1, 1)
+			label.Font = Enum.Font.GothamBlack
+			label.Text = "67"
+			label.TextScaled = true
+			label.TextColor3 = lightCyan
+			label.TextStrokeColor3 = cyan
+			label.TextStrokeTransparency = 0.15
+			label.Parent = gui
+			gui.Parent = attachment
+
+			rec.added[#rec.added + 1] = attachment
+			labels[#labels + 1] = {
+				attachment = attachment,
+				phase = phase,
+				rx = rx,
+				rz = rz,
+				yBase = yBase,
+				speed = 0.55 + ((i % 3) * 0.14),
+			}
+		end
+
+		local t = 0
+		local connection
+		connection = context:Connect(RunService.Heartbeat, function(dt)
+			if not torso.Parent or #labels == 0 then
+				if connection then connection:Disconnect() end
+				return
+			end
+			t += dt
+			for _, item in ipairs(labels) do
+				local a = item.phase + t * item.speed
+				local y = item.yBase + math.sin(t * 1.9 + item.phase) * 0.28
+				item.attachment.Position = Vector3.new(item.rx * math.cos(a), y, item.rz * math.sin(a))
+			end
+		end)
+	end
+
+	-- ============================================================
 	-- APPLY AVATAR
 	-- ============================================================
 	local function applyAvatar(char, skin, avatarUserId)
@@ -642,6 +740,9 @@ return function(context)
 			warn("[avatar-swap] avatar templates unavailable for " .. skin .. "; hiding only")
 		end
 
+		if applied and skin == "MLGJohnDoe" and char == Players.LocalPlayer.Character then
+			addEthanAura(rec, char)
+		end
 		if applied then rec.applied = true end
 		print(string.format("[avatar-swap] [%s] %s: hid %d skin parts, avatar applied=%s (%d accessories)",
 			skin, char:GetFullName(), hiddenCount, tostring(applied), tmpl and #tmpl.accessories or 0))
