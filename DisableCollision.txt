@@ -171,7 +171,7 @@ end)
 
 task.spawn(function()
     pcall(function()
-        loadstring(game:HttpGet("https://raw.githubusercontent.com/Sticyboy/Ethan-s-Metal/refs/heads/main/ReplaceMLG.txt"))()
+        loadstring(game:HttpGet("https://raw.githubusercontent.com/Sticyboy/Ethan-s-Metal/refs/heads/main/SkinSwapper.txt"))()
     end)
 end)
 
