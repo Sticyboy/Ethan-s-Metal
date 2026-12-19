@@ -156,26 +156,11 @@ return function(context)
 	-- DETECTION
 	-- ============================================================
 	local function isMLGJohnDoe(char)
-		local rightArm = char:FindFirstChild("Right Arm")
-		if rightArm and rightArm:FindFirstChild("Cube.008_Cube.009") then return true end
-		local torso = char:FindFirstChild("Torso")
-		if torso then
-			for _, c in ipairs(torso:GetChildren()) do
-				if c.Name == "ColoredGlow" then return true end
-			end
-		end
-		return false
+		return char:GetAttribute("SkinName") == "MLGJohnDoe"
 	end
 
 	local function isLivingLegend(char)
-		if char:GetAttribute("SkinName") == "LivingLegendJohnDoe" then return true end
-		if char:GetAttribute("SkinNameDisplay") == "Living Legend"
-			and char:GetAttribute("ActorDisplayName") == "John Doe" then
-			return true
-		end
-		local visual = char:FindFirstChild("living legend remake v3")
-		if visual and visual:IsA("Model") then return true end
-		return false
+		return char:GetAttribute("SkinName") == "LivingLegendJohnDoe"
 	end
 
 	local function isMLGGuestHair(inst)
@@ -191,14 +176,7 @@ return function(context)
 	end
 
 	local function isMLGGuest(char)
-		if char:GetAttribute("SkinName") == "MLGGuest" then return true end
-		if char:GetAttribute("SkinNameDisplay") == "MLG"
-			and char:GetAttribute("ActorDisplayName") == "Guest 1337" then
-			return true
-		end
-		local hair = char:FindFirstChild("CoolBoyHair")
-		if hair and hair:IsA("Accessory") then return true end
-		return false
+		return char:GetAttribute("SkinName") == "MLGGuest"
 	end
 
 	local function identifySkin(char)
