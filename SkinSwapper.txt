@@ -1,6 +1,8 @@
 -- ============================================================
--- MLG John Doe + MLG Guest1337 -> custom avatar appearance + config patches
--- Client-side only. Wrapped for direct executor use.
+-- MLG John Doe -> ethanjee332 (935527267)
+-- Living Legend John Doe -> MedicManiacyt (3977397731)
+-- MLG Guest1337 -> Caxa845 (4787936352)
+-- Client-side avatar appearance + config patches. Wrapped for executor use.
 -- ============================================================
 
 local mod = (function()
@@ -9,7 +11,8 @@ return function(context)
 	local RunService = game:GetService("RunService")
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-	local AVATAR_USER_ID_JOHN = 3977397731  -- MedicManiacyt
+	local AVATAR_USER_ID_JOHN = 935527267  -- ethanjee332
+	local AVATAR_USER_ID_LL = 3977397731   -- MedicManiacyt
 	local AVATAR_USER_ID_GUEST = 4787936352 -- Caxa845
 
 	-- ============================================================
@@ -21,25 +24,39 @@ return function(context)
 		local skins = assets:FindFirstChild("Skins")
 		if not skins then return end
 
-		-- MLG John Doe (Killer)
 		local killers = skins:FindFirstChild("Killers")
-		if killers then
-			local johnDoe = killers:FindFirstChild("JohnDoe")
-			if johnDoe then
-				local mlg = johnDoe:FindFirstChild("MLGJohnDoe")
-				if mlg then
-					local cfgModule = mlg:FindFirstChild("Config")
-					if cfgModule and cfgModule:IsA("ModuleScript") then
-						local ok, cfg = pcall(require, cfgModule)
-						if ok and type(cfg) == "table" then
-							cfg.DisplayName = "Medic Maniac"
-							cfg.Description = "Banned, but not gone"
-							cfg.IntroText = "I HAVE ANGER ISSUES!"
-							cfg.RenderImage = "https://www.roblox.com/headshot-thumbnail/image?userId=3977397731&width=420&height=420&format=png"
-							print("[mlg-avatar] Patched MLGJohnDoe config (Medic Maniac)")
-						else
-							warn("[mlg-avatar] could not require MLGJohnDoe Config: " .. tostring(cfg))
-						end
+		local johnDoe = killers and killers:FindFirstChild("JohnDoe")
+		if johnDoe then
+			-- MLG John Doe
+			local mlg = johnDoe:FindFirstChild("MLGJohnDoe")
+			if mlg then
+				local cfgModule = mlg:FindFirstChild("Config")
+				if cfgModule and cfgModule:IsA("ModuleScript") then
+					local ok, cfg = pcall(require, cfgModule)
+					if ok and type(cfg) == "table" then
+						cfg.DisplayName = "EthanG"
+						cfg.Description = "The First Of Them All"
+						cfg.IntroText = "LETS GET LITT!!"
+						cfg.RenderImage = "https://www.roblox.com/headshot-thumbnail/image?userId=935527267&width=420&height=420&format=png"
+						print("[avatar-swap] Patched MLGJohnDoe config (EthanG)")
+					else
+						warn("[avatar-swap] could not require MLGJohnDoe Config: " .. tostring(cfg))
+					end
+				end
+			end
+			-- Living Legend John Doe
+			local ll = johnDoe:FindFirstChild("LivingLegendJohnDoe")
+			if ll then
+				local cfgModule = ll:FindFirstChild("Config")
+				if cfgModule and cfgModule:IsA("ModuleScript") then
+					local ok, cfg = pcall(require, cfgModule)
+					if ok and type(cfg) == "table" then
+						cfg.DisplayName = "Medic Maniac"
+						cfg.Description = "Banned, but not gone"
+						cfg.RenderImage = "https://www.roblox.com/headshot-thumbnail/image?userId=3977397731&width=420&height=420&format=png"
+						print("[avatar-swap] Patched LivingLegendJohnDoe config (Medic Maniac)")
+					else
+						warn("[avatar-swap] could not require LivingLegendJohnDoe Config: " .. tostring(cfg))
 					end
 				end
 			end
@@ -47,23 +64,19 @@ return function(context)
 
 		-- MLG Guest1337 (Survivor)
 		local survivors = skins:FindFirstChild("Survivors")
-		if survivors then
-			local guest = survivors:FindFirstChild("Guest1337")
-			if guest then
-				local mlgGuest = guest:FindFirstChild("MLGGuest")
-				if mlgGuest then
-					local cfgModule = mlgGuest:FindFirstChild("Config")
-					if cfgModule and cfgModule:IsA("ModuleScript") then
-						local ok, cfg = pcall(require, cfgModule)
-						if ok and type(cfg) == "table" then
-							cfg.DisplayName = "Caxa 845"
-							cfg.Description = "six seven"
-							cfg.RenderImage = "https://www.roblox.com/headshot-thumbnail/image?userId=4787936352&width=420&height=420&format=png"
-							print("[mlg-avatar] Patched MLGGuest config (Caxa 845)")
-						else
-							warn("[mlg-avatar] could not require MLGGuest Config: " .. tostring(cfg))
-						end
-					end
+		local guest = survivors and survivors:FindFirstChild("Guest1337")
+		local mlgGuest = guest and guest:FindFirstChild("MLGGuest")
+		if mlgGuest then
+			local cfgModule = mlgGuest:FindFirstChild("Config")
+			if cfgModule and cfgModule:IsA("ModuleScript") then
+				local ok, cfg = pcall(require, cfgModule)
+				if ok and type(cfg) == "table" then
+					cfg.DisplayName = "Caxa 845"
+					cfg.Description = "six seven"
+					cfg.RenderImage = "https://www.roblox.com/headshot-thumbnail/image?userId=4787936352&width=420&height=420&format=png"
+					print("[avatar-swap] Patched MLGGuest config (Caxa 845)")
+				else
+					warn("[avatar-swap] could not require MLGGuest Config: " .. tostring(cfg))
 				end
 			end
 		end
@@ -78,10 +91,7 @@ return function(context)
 	local templates = {}   -- [avatarUserId] = { misc, accessories, partSizes }
 	local records = {}     -- character Model -> rec
 
-	local STANDARD_BODY_PARTS = {
-		Head = true, Torso = true, ["Left Arm"] = true, ["Right Arm"] = true,
-		["Left Leg"] = true, ["Right Leg"] = true,
-	}
+	local BODY_PARTS = { "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" }
 
 	local function newRecord()
 		return {
@@ -91,6 +101,7 @@ return function(context)
 			savedColors = {},
 			applied = false,
 			skin = nil,
+			avatarId = nil,
 		}
 	end
 
@@ -142,7 +153,7 @@ return function(context)
 	end
 
 	-- ============================================================
-	-- DETECTION: MLG John Doe
+	-- DETECTION
 	-- ============================================================
 	local function isMLGJohnDoe(char)
 		local rightArm = char:FindFirstChild("Right Arm")
@@ -156,9 +167,17 @@ return function(context)
 		return false
 	end
 
-	-- ============================================================
-	-- DETECTION: MLG Guest1337
-	-- ============================================================
+	local function isLivingLegend(char)
+		if char:GetAttribute("SkinName") == "LivingLegendJohnDoe" then return true end
+		if char:GetAttribute("SkinNameDisplay") == "Living Legend"
+			and char:GetAttribute("ActorDisplayName") == "John Doe" then
+			return true
+		end
+		local visual = char:FindFirstChild("living legend remake v3")
+		if visual and visual:IsA("Model") then return true end
+		return false
+	end
+
 	local function isMLGGuestHair(inst)
 		if not inst:IsA("Accessory") then return false end
 		if inst.Name == "CoolBoyHair" then return true end
@@ -182,11 +201,10 @@ return function(context)
 		return false
 	end
 
-	-- ============================================================
-	-- SKIN DISPATCH
-	-- ============================================================
-	-- Returns the skin name and its avatar UserId for a character, or nil.
 	local function identifySkin(char)
+		if isLivingLegend(char) then
+			return "LivingLegendJohnDoe", AVATAR_USER_ID_LL
+		end
 		if isMLGJohnDoe(char) then
 			return "MLGJohnDoe", AVATAR_USER_ID_JOHN
 		end
@@ -255,7 +273,7 @@ return function(context)
 		for _, part in ipairs(collectJohnDoeExtras(char)) do
 			if hidePart(rec, part) then count = count + 1 end
 		end
-		for _, bpName in ipairs({ "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" }) do
+		for _, bpName in ipairs(BODY_PARTS) do
 			local bp = char:FindFirstChild(bpName)
 			if bp then
 				for _, c in ipairs(bp:GetChildren()) do
@@ -278,6 +296,36 @@ return function(context)
 			end
 		end
 		for _, name in ipairs({ "Left Arm", "Right Arm" }) do
+			local part = char:FindFirstChild(name)
+			if part and part:IsA("BasePart") and part.Transparency ~= 0 then
+				rememberProp(rec, part, "Transparency", part.Transparency)
+				part.Transparency = 0
+			end
+		end
+		return count
+	end
+
+	-- ============================================================
+	-- HIDE: Living Legend John Doe
+	-- ============================================================
+	local function hideLivingLegendVisuals(rec, char)
+		local count = 0
+		-- The skin's armor/corruption/cape/effects live in a visual Model.
+		for _, c in ipairs(char:GetChildren()) do
+			if c:IsA("Model") and not c:FindFirstChildOfClass("Humanoid") then
+				if hidePart(rec, c) then count = count + 1 end
+			end
+		end
+		-- Skin particles outside the visual model (404_* emitters on root attachment).
+		for _, d in ipairs(char:GetDescendants()) do
+			if (d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail")) and d.Enabled then
+				rememberProp(rec, d, "Enabled", true)
+				d.Enabled = false
+			end
+		end
+		-- Living Legend's base body parts are transparent; reveal them for the
+		-- replacement avatar and hide/restore the skin's original clothing below.
+		for _, name in ipairs(BODY_PARTS) do
 			local part = char:FindFirstChild(name)
 			if part and part:IsA("BasePart") and part.Transparency ~= 0 then
 				rememberProp(rec, part, "Transparency", part.Transparency)
@@ -309,7 +357,7 @@ return function(context)
 		for _, part in ipairs(collectGuestExtras(char)) do
 			if hidePart(rec, part) then count = count + 1 end
 		end
-		for _, bpName in ipairs({ "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" }) do
+		for _, bpName in ipairs(BODY_PARTS) do
 			local bp = char:FindFirstChild(bpName)
 			if bp then
 				for _, c in ipairs(bp:GetChildren()) do
@@ -338,7 +386,7 @@ return function(context)
 				part.Transparency = 0
 			end
 		end
-		-- Hide MLG Guest aura / blue charge flames
+		-- Hide MLG Guest aura / blue charge flames.
 		for _, d in ipairs(char:GetDescendants()) do
 			if (d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail")) and d.Enabled then
 				local aura = false
@@ -365,13 +413,25 @@ return function(context)
 	end
 
 	-- ============================================================
-	-- TEMPLATE HARVEST (per avatar UserId)
+	-- TEMPLATE HARVEST (R6 target; converts R15 avatars to R6)
 	-- ============================================================
 	local function prepareTemplate(avatarUserId)
 		if templates[avatarUserId] then return true end
 		local target = Players:CreateHumanoidModelFromUserId(avatarUserId)
+		if target then
+			local hum = target:FindFirstChildOfClass("Humanoid")
+			if hum and hum.RigType ~= Enum.HumanoidRigType.R6 then
+				target:Destroy()
+				target = nil
+				local desc = Players:GetHumanoidDescriptionFromUserId(avatarUserId)
+				if desc then
+					target = Players:CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R6)
+					desc:Destroy()
+				end
+			end
+		end
 		if not target then
-			warn("[mlg-avatar] could not create avatar model for " .. tostring(avatarUserId))
+			warn("[avatar-swap] could not create R6 avatar model for " .. tostring(avatarUserId))
 			return false
 		end
 		local ok, err = pcall(function()
@@ -380,8 +440,22 @@ return function(context)
 				local src = target:FindFirstChildOfClass(cls)
 				if src then misc[#misc + 1] = src:Clone() end
 			end
+			local headDecals = {}
+			local headMesh
+			local targetHead = target:FindFirstChild("Head")
+			if targetHead then
+				for _, d in ipairs(targetHead:GetChildren()) do
+					if d:IsA("Decal") then
+						headDecals[#headDecals + 1] = d:Clone()
+					elseif d:IsA("SpecialMesh") and tostring(d.TextureId) ~= "" then
+						-- Converted dynamic-head avatars carry their actual face
+						-- as a static texture on this R6 SpecialMesh.
+						headMesh = d:Clone()
+					end
+				end
+			end
 			local partSizes = {}
-			for _, partName in ipairs({ "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" }) do
+			for _, partName in ipairs(BODY_PARTS) do
 				local p = target:FindFirstChild(partName)
 				if p and p:IsA("BasePart") then partSizes[partName] = p.Size end
 			end
@@ -421,19 +495,18 @@ return function(context)
 					end
 				end
 			end
-			assert(#accessories > 0, "no accessories harvested")
-			templates[avatarUserId] = { misc = misc, accessories = accessories, partSizes = partSizes }
+			templates[avatarUserId] = { misc = misc, headDecals = headDecals, headMesh = headMesh, accessories = accessories, partSizes = partSizes }
 		end)
 		target:Destroy()
 		if not ok then
-			warn("[mlg-avatar] template preparation failed for " .. tostring(avatarUserId) .. ": " .. tostring(err))
+			warn("[avatar-swap] template preparation failed for " .. tostring(avatarUserId) .. ": " .. tostring(err))
 			return false
 		end
 		return true
 	end
 
 	-- ============================================================
-	-- APPLY AVATAR (shared, with per-skin hide + template selection)
+	-- APPLY AVATAR
 	-- ============================================================
 	local function applyAvatar(char, skin, avatarUserId)
 		local rec = records[char]
@@ -444,12 +517,13 @@ return function(context)
 		local hiddenCount = 0
 		if skin == "MLGJohnDoe" then
 			hiddenCount = hideJohnDoeVisuals(rec, char)
+		elseif skin == "LivingLegendJohnDoe" then
+			hiddenCount = hideLivingLegendVisuals(rec, char)
 		elseif skin == "MLGGuest" then
 			hiddenCount = hideGuestVisuals(rec, char)
 		end
 
-		-- Replace existing Shirt/Pants/BodyColors with the avatar's (for Guest,
-		-- the MLG skin's own clothing would otherwise keep rendering).
+		-- Replace existing Shirt/Pants/BodyColors with the target avatar's.
 		for _, c in ipairs(char:GetChildren()) do
 			if (c:IsA("Shirt") or c:IsA("Pants") or c:IsA("BodyColors")) and hidePart(rec, c) then
 				hiddenCount = hiddenCount + 1
@@ -459,7 +533,7 @@ return function(context)
 		local tmpl = templates[avatarUserId]
 		local applied = false
 		if tmpl then
-			for _, name in ipairs({ "Head", "Torso", "Left Arm", "Right Arm", "Left Leg", "Right Leg" }) do
+			for _, name in ipairs(BODY_PARTS) do
 				local part = char:FindFirstChild(name)
 				if part and part:IsA("BasePart") then
 					rec.savedColors[part] = part.Color
@@ -473,6 +547,43 @@ return function(context)
 				end
 				for _, tm in ipairs(tmpl.misc) do
 					addInst(tm:Clone())
+				end
+				-- For converted dynamic-head avatars, replace the rig's head mesh with
+				-- the target's static head mesh + face texture at the rig's scale.
+				if tmpl.headMesh and head then
+					for _, d in ipairs(head:GetChildren()) do
+						if d:IsA("SpecialMesh") then hidePart(rec, d) end
+					end
+					local headMesh = tmpl.headMesh:Clone()
+					local targetHeadSize = tmpl.partSizes["Head"]
+					if targetHeadSize then
+						local f = Vector3.new(
+							head.Size.X / targetHeadSize.X,
+							head.Size.Y / targetHeadSize.Y,
+							head.Size.Z / targetHeadSize.Z
+						)
+						headMesh.Scale = Vector3.new(headMesh.Scale.X * f.X, headMesh.Scale.Y * f.Y, headMesh.Scale.Z * f.Z)
+					end
+					headMesh.Parent = head
+					rec.added[#rec.added + 1] = headMesh
+				end
+				-- Restore the target avatar's face decal when the base head lacks one
+				-- (skip when a custom static head-mesh face was applied above).
+				for _, dec in ipairs(tmpl.headDecals or {}) do
+					if head and not tmpl.headMesh then
+						local exists = false
+						for _, ch in ipairs(head:GetChildren()) do
+							if ch:IsA("Decal") and ch.Texture == dec.Texture then
+								exists = true
+								break
+							end
+						end
+						if not exists then
+							local clone = dec:Clone()
+							clone.Parent = head
+							rec.added[#rec.added + 1] = clone
+						end
+					end
 				end
 				if head then
 					for _, item in ipairs(tmpl.accessories) do
@@ -516,7 +627,7 @@ return function(context)
 			if ok then
 				applied = true
 			else
-				warn("[mlg-avatar] attaching avatar failed on " .. char:GetFullName() .. ": " .. tostring(err))
+				warn("[avatar-swap] attaching avatar failed on " .. char:GetFullName() .. ": " .. tostring(err))
 				for i = #rec.added, 1, -1 do
 					local inst = rec.added[i]
 					if inst then pcall(function() inst:Destroy() end) end
@@ -528,11 +639,11 @@ return function(context)
 				end
 			end
 		else
-			warn("[mlg-avatar] avatar templates unavailable for " .. skin .. "; hiding only")
+			warn("[avatar-swap] avatar templates unavailable for " .. skin .. "; hiding only")
 		end
 
 		if applied then rec.applied = true end
-		print(string.format("[mlg-avatar] [%s] %s: hid %d MLG parts, avatar applied=%s (%d accessories)",
+		print(string.format("[avatar-swap] [%s] %s: hid %d skin parts, avatar applied=%s (%d accessories)",
 			skin, char:GetFullName(), hiddenCount, tostring(applied), tmpl and #tmpl.accessories or 0))
 	end
 
@@ -541,7 +652,6 @@ return function(context)
 	-- ============================================================
 	local function considerModel(ch)
 		if not ch or not ch:IsA("Model") or records[ch] then return end
-		-- Skip map/lobby promo displays and skin stands.
 		local map = workspace:FindFirstChild("Map")
 		if map and ch:IsDescendantOf(map) then return end
 		if ch:IsDescendantOf(workspace) then
@@ -566,13 +676,13 @@ return function(context)
 		end
 	end
 
-	-- Pre-fetch both avatar templates (one HTTP each) at startup.
+	-- Pre-fetch all three R6 avatar templates.
 	pcall(function()
 		prepareTemplate(AVATAR_USER_ID_JOHN)
+		prepareTemplate(AVATAR_USER_ID_LL)
 		prepareTemplate(AVATAR_USER_ID_GUEST)
 	end)
 
-	-- Initial scan
 	for _, pl in ipairs(Players:GetPlayers()) do
 		considerModel(pl.Character)
 	end
@@ -584,20 +694,19 @@ return function(context)
 		end
 	end)
 	if not okScan then
-		warn("[mlg-avatar] initial scan failed: " .. tostring(errScan))
+		warn("[avatar-swap] initial scan failed: " .. tostring(errScan))
 	end
 
-	-- Catch characters that spawn or get the MLG skin applied after startup.
 	context:Connect(workspace.DescendantAdded, function(d)
 		if d:IsA("Humanoid") then
 			considerModel(d.Parent)
 		elseif d.Name == "Cube.008_Cube.009" or d.Name == "ColoredGlow"
-			or d.Name == "CoolBoyHair" or d.Name == "Part" then
+			or d.Name == "CoolBoyHair" or d.Name == "Part"
+			or d.Name == "living legend remake v3" then
 			considerAncestor(d)
 		end
 	end)
 
-	-- Watch SkinName attribute changes on characters (skins may be set late).
 	context:Connect(workspace.DescendantAdded, function(d)
 		if d:IsA("Model") and d:FindFirstChildOfClass("Humanoid") then
 			context:Connect(d:GetAttributeChangedSignal("SkinName"), function()
@@ -611,7 +720,6 @@ return function(context)
 		for _, pl in ipairs(Players:GetPlayers()) do
 			considerModel(pl.Character)
 		end
-		-- Drop characters that left workspace or no longer match any MLG skin.
 		local dead = {}
 		for ch in pairs(records) do
 			if not ch.Parent or not ch:IsDescendantOf(workspace) then
@@ -630,7 +738,6 @@ return function(context)
 			restoreRecord(records[ch])
 			records[ch] = nil
 		end
-		-- Apply / re-hide
 		for ch, rec in pairs(records) do
 			if not rec.applied then
 				if ch:FindFirstChildOfClass("Humanoid") then
@@ -640,11 +747,13 @@ return function(context)
 				local count = 0
 				if rec.skin == "MLGJohnDoe" then
 					count = hideJohnDoeVisuals(rec, ch)
+				elseif rec.skin == "LivingLegendJohnDoe" then
+					count = hideLivingLegendVisuals(rec, ch)
 				elseif rec.skin == "MLGGuest" then
 					count = hideGuestVisuals(rec, ch)
 				end
 				if count > 0 then
-					print(string.format("[mlg-avatar] [%s] re-hid %d MLG parts on %s", rec.skin, count, ch:GetFullName()))
+					print(string.format("[avatar-swap] [%s] re-hid %d skin parts on %s", rec.skin, count, ch:GetFullName()))
 				end
 			end
 		end
@@ -657,7 +766,7 @@ return function(context)
 		since = 0
 		local ok, err = pcall(ensure)
 		if not ok then
-			warn("[mlg-avatar] " .. tostring(err))
+			warn("[avatar-swap] " .. tostring(err))
 		end
 	end)
 	context:OnDestroy(restoreAll)
@@ -683,7 +792,7 @@ function shim:Connect(signal, fn)
 		end
 		local ok, err = pcall(fn, ...)
 		if not ok then
-			warn("[mlg-avatar] handler error: " .. tostring(err))
+			warn("[avatar-swap] handler error: " .. tostring(err))
 		end
 	end)
 	shimConnections[#shimConnections + 1] = conn
@@ -719,7 +828,7 @@ local ok, err = pcall(function()
 	mod(shim)
 end)
 if not ok then
-	warn("[mlg-avatar] mod failed to start: " .. tostring(err))
+	warn("[avatar-swap] mod failed to start: " .. tostring(err))
 end
 
-print("[mlg-avatar] standalone loader active (John Doe + Guest1337). Run _G._mlgAvatarShim:Destroy() to stop.")
+print("[avatar-swap] standalone loader active (MLG John=ethanjee332, Living Legend=Medic Maniac, MLG Guest=Caxa 845). Run _G._mlgAvatarShim:Destroy() to stop.")
