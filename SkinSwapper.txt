@@ -9,6 +9,19 @@ local mod = (function()
 return function(context)
 	local Players = game:GetService("Players")
 	local RunService = game:GetService("RunService")
+	local MEDIC_RENDER_FILE = "medicmaniac_render.png"
+	local MEDIC_RENDER_FALLBACK = "https://www.roblox.com/headshot-thumbnail/image?userId=3977397731&width=420&height=420&format=png"
+	local ETHAN_RENDER_FILE = "ethang32.png"
+	local ETHAN_RENDER_FALLBACK = "https://www.roblox.com/headshot-thumbnail/image?userId=935527267&width=420&height=420&format=png"
+	local function getLocalRenderImage(file, fallback)
+		if type(getcustomasset) == "function" and type(isfile) == "function" and isfile(file) then
+			local ok, asset = pcall(getcustomasset, file)
+			if ok and type(asset) == "string" and asset ~= "" then
+				return asset
+			end
+		end
+		return fallback
+	end
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 	local AVATAR_USER_ID_JOHN = 935527267  -- ethanjee332
@@ -37,7 +50,7 @@ return function(context)
 						cfg.DisplayName = "EthanG"
 						cfg.Description = "The First Of Them All"
 						cfg.IntroText = "LETS GET LITT!!"
-						cfg.RenderImage = "https://www.roblox.com/headshot-thumbnail/image?userId=935527267&width=420&height=420&format=png"
+						cfg.RenderImage = getLocalRenderImage(ETHAN_RENDER_FILE, ETHAN_RENDER_FALLBACK)
 						print("[avatar-swap] Patched MLGJohnDoe config (EthanG)")
 					else
 						warn("[avatar-swap] could not require MLGJohnDoe Config: " .. tostring(cfg))
@@ -53,7 +66,7 @@ return function(context)
 					if ok and type(cfg) == "table" then
 						cfg.DisplayName = "Medic Maniac"
 						cfg.Description = "Banned, but not gone"
-						cfg.RenderImage = "https://www.roblox.com/headshot-thumbnail/image?userId=3977397731&width=420&height=420&format=png"
+						cfg.RenderImage = getLocalRenderImage(MEDIC_RENDER_FILE, MEDIC_RENDER_FALLBACK)
 						print("[avatar-swap] Patched LivingLegendJohnDoe config (Medic Maniac)")
 					else
 						warn("[avatar-swap] could not require LivingLegendJohnDoe Config: " .. tostring(cfg))
@@ -99,6 +112,7 @@ return function(context)
 			propRestore = {},
 			added = {},
 			savedColors = {},
+			scaling = {},
 			applied = false,
 			skin = nil,
 			avatarId = nil,
@@ -115,6 +129,7 @@ return function(context)
 			pcall(function() item.inst[item.prop] = item.value end)
 		end
 		rec.propRestore = {}
+		rec.scaling = {}
 		for part, color in pairs(rec.savedColors) do
 			pcall(function() part.Color = color end)
 			rec.savedColors[part] = nil
@@ -484,6 +499,60 @@ return function(context)
 	end
 
 	-- ============================================================
+	-- DYNAMIC SIZE: keep accessories / head mesh matched to body size
+	-- ============================================================
+	local function updateScaleItem(item, char)
+		local attach = char:FindFirstChild(item.partName)
+		if not attach or not attach:IsA("BasePart") then return end
+		local f = Vector3.new(1, 1, 1)
+		if item.targetSize then
+			f = Vector3.new(
+				attach.Size.X / item.targetSize.X,
+				attach.Size.Y / item.targetSize.Y,
+				attach.Size.Z / item.targetSize.Z
+			)
+		end
+		local last = item.lastF
+		if last
+			and math.abs(last.X - f.X) < 0.00001
+			and math.abs(last.Y - f.Y) < 0.00001
+			and math.abs(last.Z - f.Z) < 0.00001 then
+			return
+		end
+		item.lastF = f
+		if item.mesh and item.mesh.Parent and item.baseScale then
+			item.mesh.Scale = Vector3.new(
+				item.baseScale.X * f.X,
+				item.baseScale.Y * f.Y,
+				item.baseScale.Z * f.Z
+			)
+		end
+		if item.meshes then
+			for _, entry in ipairs(item.meshes) do
+				local mesh = entry.mesh
+				if mesh and mesh.Parent then
+					local base = entry.baseScale
+					mesh.Scale = Vector3.new(base.X * f.X, base.Y * f.Y, base.Z * f.Z)
+				end
+			end
+		end
+		if item.weld and item.weld.Parent and item.rel then
+			local relPos = item.rel.Position
+			item.weld.C0 = CFrame.new(relPos.X * f.X, relPos.Y * f.Y, relPos.Z * f.Z) * (item.rel - relPos)
+		end
+	end
+
+	context:Connect(RunService.Heartbeat, function()
+		for char, rec in pairs(records) do
+			if rec.applied then
+				for _, item in ipairs(rec.scaling) do
+					updateScaleItem(item, char)
+				end
+			end
+		end
+	end)
+
+	-- ============================================================
 	-- ETHAN AURA: cyan torso aura + floating 67 texts
 	-- Styled after the regular John Doe MainRig torso effects.
 	-- ============================================================
@@ -666,35 +735,35 @@ return function(context)
 						local attach = char:FindFirstChild(item.partName) or head
 						if attach and attach:IsA("BasePart") then
 							local targetSize = tmpl.partSizes[item.partName]
-							local f = Vector3.new(1, 1, 1)
-							if targetSize then
-								f = Vector3.new(
-									attach.Size.X / targetSize.X,
-									attach.Size.Y / targetSize.Y,
-									attach.Size.Z / targetSize.Z
-								)
-							end
 							local acc = item.accessory:Clone()
+							local meshEntries = {}
 							for _, d in ipairs(acc:GetDescendants()) do
 								if d:IsA("Weld") or d:IsA("WeldConstraint") then
 									d:Destroy()
 								elseif d:IsA("SpecialMesh") then
-									d.Scale = Vector3.new(d.Scale.X * f.X, d.Scale.Y * f.Y, d.Scale.Z * f.Z)
+									meshEntries[#meshEntries + 1] = { mesh = d, baseScale = d.Scale }
 								end
 							end
 							addInst(acc)
 							local handle = acc:FindFirstChild("Handle")
 							if handle then
-								local relPos = item.rel.Position
-								local scaledRel = CFrame.new(relPos.X * f.X, relPos.Y * f.Y, relPos.Z * f.Z) * (item.rel - relPos)
 								local w = Instance.new("Weld")
 								w.Name = item.name
 								w.Part0 = attach
 								w.Part1 = handle
-								w.C0 = scaledRel
+								w.C0 = item.rel
 								w.C1 = CFrame.new()
 								w.Parent = attach
 								rec.added[#rec.added + 1] = w
+								local scaleItem = {
+									partName = item.partName,
+									targetSize = targetSize,
+									meshes = meshEntries,
+									weld = w,
+									rel = item.rel,
+								}
+								rec.scaling[#rec.scaling + 1] = scaleItem
+								updateScaleItem(scaleItem, char)
 							end
 						end
 					end
@@ -713,6 +782,7 @@ return function(context)
 					pcall(function() part.Color = color end)
 					rec.savedColors[part] = nil
 				end
+				rec.scaling = {}
 			end
 		else
 			warn("[avatar-swap] avatar templates unavailable for " .. skin .. "; hiding only")
