@@ -4,6 +4,11 @@
 -- CHANGED: Skating drain multiplier to 1.35x
 -- FIXED: Skating always has 0.2 second delay (sprinting uses normal scaling delay)
 -- FIXED: Script will destroy previous instance if executed twice
+-- FIXED: Sprint regen delay now matches the game's Sprinting module:
+--        draining scales 0.2..2s (dt * 0.05), each shift release adds +0.1s
+--        (0.1s minimum, 2s cap), empty stamina penalty is 2s. Reads the live
+--        in-game timer directly when the module is loaded.
+-- FIXED: Exhausted scaling is +5% drain / -5% regen per level (as in game)
 
 -- Check for existing StaminaGui and destroy it
 local CoreGui = game:GetService("CoreGui")
@@ -61,11 +66,19 @@ local drainRate = 10
 local regenRate = 20
 local SKATING_DRAIN_MULTIPLIER = 1.35
 
--- Exhausted effect variables
+-- Exhausted effect variables (in-game: +5% drain / -5% regen per level)
 local isExhausted = false
 local exhaustedLevel = 0
-local EXHAUSTED_DRAIN_MULTIPLIER = 1.1
-local EXHAUSTED_REGEN_MULTIPLIER = 0.9
+local EXHAUSTED_DRAIN_PER_LEVEL = 0.05
+local EXHAUSTED_REGEN_PER_LEVEL = 0.05
+
+-- In-game sprint delay rules (ReplicatedStorage.Systems.Character.Game.Sprinting)
+local SPRINT_DELAY_GROWTH = 0.05     -- added per second while draining
+local SPRINT_DELAY_MIN = 0.2         -- minimum delay while draining
+local SPRINT_DELAY_MAX = 2           -- hard cap
+local RELEASE_DELAY_MIN = 0.1        -- delay applied on shift release
+local RELEASE_DELAY_STEP = 0.1       -- stacked on each release while above min
+local EMPTY_STAMINA_DELAY = 2        -- penalty when stamina runs out
 
 -- Skating state
 local isSkating = false
@@ -85,6 +98,30 @@ local timeUntilStaminaRecovers = 0
 local staminaPenaltyActive = false
 local isSprinting = false
 local wasSprinting = false
+local sprintInputActive = false
+
+-- Live in-game Sprinting module (source of truth for sprint state / delay)
+local sprintingModule = nil
+local nextSprintModuleCheck = 0
+
+local function getSprintingModule()
+    if sprintingModule then return sprintingModule end
+    local now = os.clock()
+    if now < nextSprintModuleCheck then return nil end
+    nextSprintModuleCheck = now + 1
+    local ok, result = pcall(function()
+        local systems = ReplicatedStorage:FindFirstChild("Systems")
+        local characterFolder = systems and systems:FindFirstChild("Character")
+        local gameFolder = characterFolder and characterFolder:FindFirstChild("Game")
+        local sprinting = gameFolder and gameFolder:FindFirstChild("Sprinting")
+        if not sprinting then return nil end
+        return require(sprinting)
+    end)
+    if ok and type(result) == "table" and result.DefaultsSet then
+        sprintingModule = result
+    end
+    return sprintingModule
+end
 
 -- Input tracking
 local holdingShift = false
@@ -235,6 +272,22 @@ local function isUsingAbility()
     return false
 end
 
+-- Returns the in-game Sprinting module only while it belongs to our character
+local function getLiveSprintingModule()
+    local module = getSprintingModule()
+    if module and module.Character == localCharacter then
+        return module
+    end
+    return nil
+end
+
+local function canAcceptSprintInput()
+    if not localCharacter or not localCharacter.PrimaryPart then return false end
+    if Workspace:GetAttribute("SprintingDisabled") then return false end
+    if isAbilityBlocking then return false end
+    return stamina > 0
+end
+
 -- Reset
 local function resetReferences()
     speedMultipliers = nil
@@ -246,6 +299,7 @@ local function resetReferences()
     skatingDelay = 0
     isSprinting = false
     wasSprinting = false
+    sprintInputActive = false
     stamina = maxStamina
     timeUntilStaminaRecovers = 0
     staminaPenaltyActive = false
@@ -382,16 +436,29 @@ localPlayer.CharacterAdded:Connect(function(character)
     setupAbilityBlockerListeners()
     setupExhaustedUIListener()
     setupTrickAudioDetection()
+    nextSprintModuleCheck = 0
+    getSprintingModule()
 end)
 
 -- Inputs
 UserInputService.InputBegan:Connect(function(input, gp)
     if input.KeyCode == Enum.KeyCode.LeftShift then
         holdingShift = true
+        sprintInputActive = canAcceptSprintInput()
     end
 end)
 UserInputService.InputEnded:Connect(function(input, gp)
     if input.KeyCode == Enum.KeyCode.LeftShift then
+        -- Fallback replica of the in-game key-release delay rule (used only when
+        -- the live Sprinting module is unavailable; otherwise its timer is read)
+        if sprintInputActive and not getLiveSprintingModule() then
+            if timeUntilStaminaRecovers <= RELEASE_DELAY_MIN then
+                timeUntilStaminaRecovers = RELEASE_DELAY_MIN
+            else
+                timeUntilStaminaRecovers = math.clamp(timeUntilStaminaRecovers + RELEASE_DELAY_STEP, 0, SPRINT_DELAY_MAX)
+            end
+        end
+        sprintInputActive = false
         holdingShift = false
     end
 end)
@@ -407,9 +474,22 @@ end
 local function updateSprintingState()
     if not localCharacter then
         isSprinting = false
+        sprintInputActive = false
         return
     end
     isAbilityBlocking = isUsingAbility()
+
+    local liveSprinting = getLiveSprintingModule()
+    if liveSprinting then
+        -- Authoritative in-game sprint state (covers keybinds, sprint disabling,
+        -- exhaustion penalty and abilities handled by the game module)
+        local gameSprinting = liveSprinting.IsSprinting == true
+        isSprinting = gameSprinting and isMoving
+        sprintInputActive = gameSprinting
+        return
+    end
+
+    sprintInputActive = holdingShift and canAcceptSprintInput()
     if isAbilityBlocking then
         isSprinting = false
         return
@@ -493,6 +573,7 @@ local function setMode(mode)
     staminaPenaltyActive = false
     isSprinting = false
     wasSprinting = false
+    sprintInputActive = false
     isSkating = false
     wasSkating = false
     isAbilityBlocking = false
@@ -543,8 +624,8 @@ RunService.Heartbeat:Connect(function(dt)
     local currentRegenRate = regenRate
 
     if isExhausted and exhaustedLevel > 0 then
-        local drainMultiplier = EXHAUSTED_DRAIN_MULTIPLIER ^ exhaustedLevel
-        local regenMultiplier = EXHAUSTED_REGEN_MULTIPLIER ^ exhaustedLevel
+        local drainMultiplier = 1 + EXHAUSTED_DRAIN_PER_LEVEL * exhaustedLevel
+        local regenMultiplier = 1 - EXHAUSTED_REGEN_PER_LEVEL * exhaustedLevel
         currentDrainRate = currentDrainRate * drainMultiplier
         currentRegenRate = currentRegenRate * regenMultiplier
     end
@@ -569,12 +650,18 @@ RunService.Heartbeat:Connect(function(dt)
     wasSkating = isSkating
 
     -- ===== DELAY LOGIC =====
-    -- Sprint delay (normal scaling: 0.2 to 3 seconds)
-    if effectiveSprinting then
-        timeUntilStaminaRecovers = math.clamp(timeUntilStaminaRecovers + dt * 0.05, 0.2, 3)
-    end
-    if not effectiveSprinting and timeUntilStaminaRecovers > 0 then
-        timeUntilStaminaRecovers = math.max(timeUntilStaminaRecovers - dt, 0)
+    -- Mirrors the in-game Sprinting module:
+    --   draining       -> clamp(delay + dt * 0.05, 0.2, 2)
+    --   not draining   -> clamp(delay - dt, 0, 2)
+    --   shift release  -> 0.1, or clamp(delay + 0.1, 0, 2) if already above 0.1
+    --   stamina empty  -> 2 second penalty
+    local liveSprinting = getLiveSprintingModule()
+    if liveSprinting and type(liveSprinting.timeUntilStaminaRecovers) == "number" then
+        timeUntilStaminaRecovers = math.clamp(liveSprinting.timeUntilStaminaRecovers, 0, SPRINT_DELAY_MAX)
+    elseif effectiveSprinting then
+        timeUntilStaminaRecovers = math.clamp(timeUntilStaminaRecovers + dt * SPRINT_DELAY_GROWTH, SPRINT_DELAY_MIN, SPRINT_DELAY_MAX)
+    elseif timeUntilStaminaRecovers > 0 then
+        timeUntilStaminaRecovers = math.clamp(timeUntilStaminaRecovers - dt, 0, SPRINT_DELAY_MAX)
     end
 
     -- SKATING DELAY (ALWAYS 0.2 seconds when skating stops)
@@ -601,7 +688,8 @@ RunService.Heartbeat:Connect(function(dt)
 
         if stamina <= 0 then
             stamina = 0
-            timeUntilStaminaRecovers = 2
+            timeUntilStaminaRecovers = EMPTY_STAMINA_DELAY
+            sprintInputActive = false
             skatingDelay = 2
             staminaPenaltyActive = true
             if localCharacter then
@@ -689,3 +777,4 @@ if localCharacter then
     setupExhaustedUIListener()
     setupTrickAudioDetection()
 end
+getSprintingModule()
