@@ -114,6 +114,7 @@ autoBlockTriggerSounds = {
     ["95863147467940"] = true, ["99918466107008"] = true, ["138047522440301"] = true,
     ["134705430751723"] = true, ["103826484380040"] = true, ["119268387879721"] = true,
     ["139846675244892"] = true, ["138663185915559"] = true, ["99518635880497"] = true,
+    ["71540342629726"] = true, ["82902309790395"] = true,
 }
 
 autoBlockTriggerAnimations = {
@@ -206,11 +207,24 @@ ENTANGLEMENT_ANIMATIONS = {
     "91237398850193", "81935774508746", "133272604443790", "78307725415680",
     "86799093901669",
 }
-INFERNAL_CRY_ANIMATIONS = { "121808371053483", "113637819866249" }
-DEMONIC_PURSUIT_ANIMATIONS = { "133363345661032", "72097991746015" }
+INFERNAL_CRY_ANIMATIONS = {
+    "121808371053483",   -- base
+    "113637819866249",   -- base
+    "139203961299286",   -- Rudolph Cry
+}
+
+DEMONIC_PURSUIT_ANIMATIONS = {
+    "133363345661032",   -- base
+    "72097991746015",    -- base
+    "98149422170466",    -- Rudolph DemonicPursuitStart
+    "130420409046278",   -- Rudolph DemonicPursuitLoop
+    "134673458468140",   -- Rudolph DemonicPursuitLunge
+}
+
 BLOOD_HUNT_ACTIVATION_ANIMATIONS = {
-    "117834850464068",
-    "132092856625156",
+    "117834850464068",   -- base
+    "132092856625156",   -- base
+    "73945884116404",    -- Rudolph BloodHuntActivate
 }
 KILL_ANIMATIONS = {
     "131140322818412",
@@ -220,6 +234,8 @@ KILL_ANIMATIONS = {
     "78667132854228",
     "116446854205011",
     "120705528644130",
+    "124329294488044",   -- Rudolph Execution.KillerRig
+    "73735880367535",    -- Rudolph ExecutionNoob.KillerRig
 }
 BLOOD_ORB_SOUND_ID = "7837536770"
 BLOOD_HUNT_DURATION = 25
@@ -302,18 +318,22 @@ ANNIHILATION_UNSTOPPABLE_TRIGGER = "111710065813108"
 BLOODHOOK_ANIMATIONS_DEFAULT = {
     ["79282445348798"] = true,   -- base Nosferatu (Animations.Uppercut)
     ["128546856621838"] = true,  -- CaptainUniverseNosferatu
+    ["122981158374864"] = true,  -- Aurora Uppercut
 }
 BLOODHOOK_RESET_ANIMATIONS_DEFAULT = {
     ["113403615979705"] = true,  -- base Nosferatu (Animations.UppercutPullingLoop)
     ["74853802197774"] = true,   -- CaptainUniverseNosferatu
+    ["78703369438762"] = true,   -- Aurora UppercutPullingLoop
 }
 CATACLYSM_ANIMATIONS_DEFAULT = {
     ["72186169160926"] = true,   -- base Nosferatu (Animations.SpireStart)
     ["138326569058543"] = true,  -- CaptainUniverseNosferatu
+    ["74926261335948"] = true,   -- Aurora SpireStart
 }
 ASCENSION_ANIMATIONS_DEFAULT = {
     ["97279203534534"] = true,   -- base Nosferatu (Animations.Ascent)
     ["82975880791270"] = true,   -- CaptainUniverseNosferatu
+    ["82644998995335"] = true,   -- Aurora Ascent
 }
 
 MILESTONE100 = "Milestone100Nosferatu"
