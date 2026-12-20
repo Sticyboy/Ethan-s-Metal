@@ -13,7 +13,10 @@ return function(context)
 	local MEDIC_RENDER_FALLBACK = "https://www.roblox.com/headshot-thumbnail/image?userId=3977397731&width=420&height=420&format=png"
 	local ETHAN_RENDER_FILE = "ethang32.png"
 	local ETHAN_RENDER_FALLBACK = "https://www.roblox.com/headshot-thumbnail/image?userId=935527267&width=420&height=420&format=png"
-	local function getLocalRenderImage(file, fallback)
+	local LL_STUN_SOUND_FILE = "matthewIGBYBO.mp3"
+	local LL_STUN_SOUND_ID = "rbxassetid://78895001068375"
+	local LL_STUN_VOLUME = 3.0
+	local function getLocalAsset(file, fallback)
 		if type(getcustomasset) == "function" and type(isfile) == "function" and isfile(file) then
 			local ok, asset = pcall(getcustomasset, file)
 			if ok and type(asset) == "string" and asset ~= "" then
@@ -21,6 +24,145 @@ return function(context)
 			end
 		end
 		return fallback
+	end
+
+	local stunWatched = setmetatable({}, { __mode = "k" })
+	local function patchStunSound(s, asset)
+		if not context:IsAlive() then return end
+		local sid = tostring(s.SoundId)
+		if sid ~= asset and not sid:find("78895001068375", 1, true) then return end
+		local wasPlaying = s.Playing
+		if s.SoundId ~= asset then
+			s.SoundId = asset
+			if wasPlaying then pcall(function() s:Play() end) end
+		end
+		if math.abs(s.Volume - LL_STUN_VOLUME) > 0.01 then
+			s.Volume = LL_STUN_VOLUME
+		end
+	end
+	local function watchStunSound(s, asset)
+		if stunWatched[s] then
+			patchStunSound(s, asset)
+			return
+		end
+		stunWatched[s] = true
+		local function onProp() patchStunSound(s, asset) end
+		context:Connect(s:GetPropertyChangedSignal("SoundId"), onProp)
+		context:Connect(s:GetPropertyChangedSignal("Volume"), onProp)
+		patchStunSound(s, asset)
+	end
+	local function installStunSoundWatcher()
+		local asset = getLocalAsset(LL_STUN_SOUND_FILE, LL_STUN_SOUND_ID)
+		if asset == LL_STUN_SOUND_ID then return end
+		for _, d in ipairs(game:GetDescendants()) do
+			if d:IsA("Sound") then watchStunSound(d, asset) end
+		end
+		context:Connect(game.DescendantAdded, function(d)
+			if d:IsA("Sound") then watchStunSound(d, asset) end
+		end)
+	end
+
+	local llRecolorNames = {}
+	local llSpikeColor = Color3.new(0, 0, 0)
+	local llAtmosphereColor = Color3.new(0.16, 0.015, 0.015)
+	local function toRedBlackColor(c)
+		local hi = math.max(c.R, c.G, c.B)
+		if hi <= 0.08 then return Color3.new(0, 0, 0) end
+		return Color3.new(math.clamp(0.18 + 0.72 * hi, 0, 1), 0.03 * hi, 0.03 * hi)
+	end
+	local function isRedBlackColor(c)
+		local hi = math.max(c.R, c.G, c.B)
+		if hi <= 0.08 then return true end
+		return c.R > c.G * 3 and c.R > c.B * 3
+	end
+	local function colorHasGreen(c)
+		if typeof(c) == "Color3" then
+			return c.G > 0.08 and c.G > c.R * 1.25 and c.G > c.B * 1.25
+		elseif typeof(c) == "ColorSequence" then
+			for _, kp in ipairs(c.Keypoints) do
+				if colorHasGreen(kp.Value) then return true end
+			end
+		end
+		return false
+	end
+	local function toRedBlackSequence(seq)
+		if typeof(seq) ~= "ColorSequence" then return seq end
+		local kps = {}
+		for _, kp in ipairs(seq.Keypoints) do
+			kps[#kps + 1] = ColorSequenceKeypoint.new(kp.Time, toRedBlackColor(kp.Value))
+		end
+		return ColorSequence.new(kps)
+	end
+	local function recolorLLEffectColor(effect)
+		if not (effect:IsA("ParticleEmitter") or effect:IsA("Beam") or effect:IsA("Trail")) then return end
+		local ok, c = pcall(function() return effect.Color end)
+		if not ok then return end
+		if typeof(c) == "ColorSequence" then
+			local all = true
+			for _, kp in ipairs(c.Keypoints) do
+				if not isRedBlackColor(kp.Value) then all = false; break end
+			end
+			if all then return end
+			effect.Color = toRedBlackSequence(c)
+		elseif typeof(c) == "Color3" then
+			if isRedBlackColor(c) then return end
+			effect.Color = toRedBlackColor(c)
+		end
+	end
+	local spikeWatched = setmetatable({}, { __mode = "k" })
+	local spikeSAWatched = setmetatable({}, { __mode = "k" })
+	local function applySpikeSurface(sa)
+		if not sa:IsA("SurfaceAppearance") then return end
+		local p = sa.Parent
+		if not p or not p:IsA("BasePart") or not p.Name:lower():find("spike", 1, true) then return end
+		if sa.Color ~= llSpikeColor then sa.Color = llSpikeColor end
+		if spikeSAWatched[sa] then return end
+		spikeSAWatched[sa] = true
+		context:Connect(sa:GetPropertyChangedSignal("Color"), function()
+			if sa:IsDescendantOf(game) and sa.Color ~= llSpikeColor then sa.Color = llSpikeColor end
+		end)
+	end
+	local function recolorLLSpikePart(part)
+		if not part:IsA("BasePart") or not part.Name:lower():find("spike", 1, true) then return end
+		if part.Color ~= llSpikeColor then part.Color = llSpikeColor end
+		for _, c in ipairs(part:GetChildren()) do
+			if c:IsA("SurfaceAppearance") then applySpikeSurface(c) end
+		end
+		if spikeWatched[part] then return end
+		spikeWatched[part] = true
+		context:Connect(part:GetPropertyChangedSignal("Color"), function()
+			if part:IsDescendantOf(game) and part.Color ~= llSpikeColor then part.Color = llSpikeColor end
+		end)
+		context:Connect(part.ChildAdded, function(c)
+			if c:IsA("SurfaceAppearance") then applySpikeSurface(c) end
+		end)
+	end
+	local function recolorLLObject(d)
+		if d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail") then
+			local named = llRecolorNames[d.Name] or d.Name:match("^404_[1-6]$")
+			if named then
+				recolorLLEffectColor(d)
+			else
+				local ok, c = pcall(function() return d.Color end)
+				if ok and colorHasGreen(c) then recolorLLEffectColor(d) end
+			end
+		elseif d:IsA("BasePart") and d.Name:lower():find("spike", 1, true) then
+			recolorLLSpikePart(d)
+		elseif d:IsA("SurfaceAppearance") then
+			applySpikeSurface(d)
+		elseif d:IsA("Atmosphere") then
+			if d.Name == "AtmosphereDoe" or colorHasGreen(d.Color) then d.Color = llAtmosphereColor end
+		end
+	end
+	local function installLLTrailRecolor()
+		for _, d in ipairs(workspace:GetDescendants()) do recolorLLObject(d) end
+		for _, d in ipairs(game:GetService("Lighting"):GetDescendants()) do recolorLLObject(d) end
+		context:Connect(game.DescendantAdded, function(d)
+			recolorLLObject(d)
+			if d:IsA("BasePart") and d.Name == "Trail" then
+				for _, q in ipairs(d:GetDescendants()) do recolorLLObject(q) end
+			end
+		end)
 	end
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -50,7 +192,7 @@ return function(context)
 						cfg.DisplayName = "EthanG"
 						cfg.Description = "The First Of Them All"
 						cfg.IntroText = "LETS GET LITT!!"
-						cfg.RenderImage = getLocalRenderImage(ETHAN_RENDER_FILE, ETHAN_RENDER_FALLBACK)
+						cfg.RenderImage = getLocalAsset(ETHAN_RENDER_FILE, ETHAN_RENDER_FALLBACK)
 						print("[avatar-swap] Patched MLGJohnDoe config (EthanG)")
 					else
 						warn("[avatar-swap] could not require MLGJohnDoe Config: " .. tostring(cfg))
@@ -64,9 +206,33 @@ return function(context)
 				if cfgModule and cfgModule:IsA("ModuleScript") then
 					local ok, cfg = pcall(require, cfgModule)
 					if ok and type(cfg) == "table" then
+						for _, q in ipairs(cfgModule:GetDescendants()) do
+							if q:IsA("ParticleEmitter") or q:IsA("Beam") or q:IsA("Trail") then
+								llRecolorNames[q.Name] = true
+								recolorLLEffectColor(q)
+							elseif q:IsA("BasePart") and q.Name:lower():find("spike", 1, true) then
+								recolorLLSpikePart(q)
+							elseif q:IsA("SurfaceAppearance") then
+								applySpikeSurface(q)
+							elseif q:IsA("Atmosphere") then
+								q.Color = llAtmosphereColor
+							end
+						end
 						cfg.DisplayName = "Medic Maniac"
 						cfg.Description = "Banned, but not gone"
-						cfg.RenderImage = getLocalRenderImage(MEDIC_RENDER_FILE, MEDIC_RENDER_FALLBACK)
+						cfg.RenderImage = getLocalAsset(MEDIC_RENDER_FILE, MEDIC_RENDER_FALLBACK)
+						if type(cfg.Sounds) == "table" then
+							cfg.Sounds.StunEnded = LL_STUN_SOUND_ID
+						end
+						local soundsFolder = assets:FindFirstChild("Sounds")
+						local stunTemplate = soundsFolder and soundsFolder:FindFirstChild(LL_STUN_SOUND_ID)
+						if stunTemplate and stunTemplate:IsA("Sound") then
+							stunTemplate.SoundId = getLocalAsset(LL_STUN_SOUND_FILE, LL_STUN_SOUND_ID)
+							stunTemplate.Volume = LL_STUN_VOLUME
+							print("[avatar-swap] Patched LivingLegend StunEnded Sound template")
+						else
+							warn("[avatar-swap] LivingLegend StunEnded Sound template not found")
+						end
 						print("[avatar-swap] Patched LivingLegendJohnDoe config (Medic Maniac)")
 					else
 						warn("[avatar-swap] could not require LivingLegendJohnDoe Config: " .. tostring(cfg))
@@ -96,6 +262,8 @@ return function(context)
 	end
 
 	patchMLGConfigs()
+	installStunSoundWatcher()
+	installLLTrailRecolor()
 	-- ============================================================
 
 	-- ============================================================
@@ -311,7 +479,7 @@ return function(context)
 		end
 		-- Skin particles outside the visual model (404_* emitters on root attachment).
 		for _, d in ipairs(char:GetDescendants()) do
-			if (d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail")) and d.Enabled then
+			if (d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail")) and d.Enabled and not d:GetAttribute("LLRedBlackAura") then
 				rememberProp(rec, d, "Enabled", true)
 				d.Enabled = false
 			end
@@ -651,6 +819,76 @@ return function(context)
 	end
 
 	-- ============================================================
+	-- LIVING LEGEND AURA: red and black torso aura
+	-- ============================================================
+	local function addLivingLegendAura(rec, char)
+		if rec.auraAdded then return end
+		local torso = char:FindFirstChild("Torso")
+		if not torso then return end
+		rec.auraAdded = true
+
+		local attachment = Instance.new("Attachment")
+		attachment.Name = "LLRedBlackAuraAttachment"
+		attachment.Position = Vector3.new(0, -0.35, 0)
+		attachment.Parent = torso
+		rec.added[#rec.added + 1] = attachment
+
+		local redSequence = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.new(0.95, 0.04, 0.04)),
+			ColorSequenceKeypoint.new(0.35, Color3.new(0.65, 0.02, 0.02)),
+			ColorSequenceKeypoint.new(0.7, Color3.new(0.22, 0.01, 0.01)),
+			ColorSequenceKeypoint.new(1, Color3.new(0, 0, 0)),
+		})
+		local blackSequence = ColorSequence.new(Color3.new(0, 0, 0))
+
+		local function make(name, color, rate, lifetime, speed, size, transparency, accel, texture, light)
+			local pe = Instance.new("ParticleEmitter")
+			pe.Name = name
+			pe.Color = color
+			pe.Rate = rate
+			pe.Lifetime = lifetime
+			pe.Speed = speed
+			pe.SpreadAngle = Vector2.new(180, 180)
+			pe.Rotation = NumberRange.new(0, 360)
+			pe.RotSpeed = NumberRange.new(-90, 90)
+			pe.Size = size
+			pe.Transparency = transparency
+			pe.Acceleration = accel
+			pe.Drag = 1
+			pe.LightEmission = light
+			pe.LightInfluence = 0
+			pe.Texture = texture
+			pe.Enabled = true
+			pe:SetAttribute("LLRedBlackAura", true)
+			pe.Parent = attachment
+			return pe
+		end
+
+		make("LLRedBlackAura_Red", redSequence, 16,
+			NumberRange.new(0.65, 1.15), NumberRange.new(0.6, 1.6),
+			NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(0.3, 1.15),
+				NumberSequenceKeypoint.new(0.7, 1.55), NumberSequenceKeypoint.new(1, 0.5),
+			}),
+			NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(0.55, 0.62),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+			Vector3.new(0, 0.45, 0), "rbxassetid://120290150718428", 0.35)
+		make("LLRedBlackAura_Black", blackSequence, 12,
+			NumberRange.new(0.9, 1.5), NumberRange.new(0.25, 0.9),
+			NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(0.5, 2.2),
+				NumberSequenceKeypoint.new(1, 1.4),
+			}),
+			NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.28), NumberSequenceKeypoint.new(0.5, 0.58),
+				NumberSequenceKeypoint.new(1, 1),
+			}),
+			Vector3.new(0, 0.3, 0), "rbxassetid://103320631160808", 0)
+	end
+
+	-- ============================================================
 	-- APPLY AVATAR
 	-- ============================================================
 	local function applyAvatar(char, skin, avatarUserId)
@@ -790,6 +1028,9 @@ return function(context)
 
 		if applied and skin == "MLGJohnDoe" and char == Players.LocalPlayer.Character then
 			addEthanAura(rec, char)
+		end
+		if applied and skin == "LivingLegendJohnDoe" and char == Players.LocalPlayer.Character then
+			addLivingLegendAura(rec, char)
 		end
 		if applied then rec.applied = true end
 		print(string.format("[avatar-swap] [%s] %s: hid %d skin parts, avatar applied=%s (%d accessories)",
