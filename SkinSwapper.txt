@@ -137,21 +137,21 @@ return function(context)
 			if c:IsA("SurfaceAppearance") then applySpikeSurface(c) end
 		end)
 	end
+	local function isLivingLegendActive()
+		local c = game:GetService("Players").LocalPlayer.Character
+		return c ~= nil and c:GetAttribute("SkinName") == "LivingLegendJohnDoe"
+	end
 	local function recolorLLObject(d)
+		if not isLivingLegendActive() then return end
 		if d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Trail") then
-			local named = llRecolorNames[d.Name] or d.Name:match("^404_[1-6]$")
-			if named then
-				recolorLLEffectColor(d)
-			else
-				local ok, c = pcall(function() return d.Color end)
-				if ok and colorHasGreen(c) then recolorLLEffectColor(d) end
-			end
+			local named = d.Name ~= "Notice" and llRecolorNames[d.Name] or d.Name:match("^404_[1-6]$")
+			if named then recolorLLEffectColor(d) end
 		elseif d:IsA("BasePart") and d.Name:lower():find("spike", 1, true) then
 			recolorLLSpikePart(d)
 		elseif d:IsA("SurfaceAppearance") then
 			applySpikeSurface(d)
 		elseif d:IsA("Atmosphere") then
-			if d.Name == "AtmosphereDoe" or colorHasGreen(d.Color) then d.Color = llAtmosphereColor end
+			if d.Name == "AtmosphereDoe" then d.Color = llAtmosphereColor end
 		end
 	end
 	local function installLLTrailRecolor()
@@ -827,65 +827,36 @@ return function(context)
 		if not torso then return end
 		rec.auraAdded = true
 
-		local attachment = Instance.new("Attachment")
-		attachment.Name = "LLRedBlackAuraAttachment"
-		attachment.Position = Vector3.new(0, -0.35, 0)
-		attachment.Parent = torso
-		rec.added[#rec.added + 1] = attachment
-
-		local redSequence = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.new(0.95, 0.04, 0.04)),
-			ColorSequenceKeypoint.new(0.35, Color3.new(0.65, 0.02, 0.02)),
-			ColorSequenceKeypoint.new(0.7, Color3.new(0.22, 0.01, 0.01)),
-			ColorSequenceKeypoint.new(1, Color3.new(0, 0, 0)),
-		})
-		local blackSequence = ColorSequence.new(Color3.new(0, 0, 0))
-
-		local function make(name, color, rate, lifetime, speed, size, transparency, accel, texture, light)
-			local pe = Instance.new("ParticleEmitter")
-			pe.Name = name
-			pe.Color = color
-			pe.Rate = rate
-			pe.Lifetime = lifetime
-			pe.Speed = speed
-			pe.SpreadAngle = Vector2.new(180, 180)
-			pe.Rotation = NumberRange.new(0, 360)
-			pe.RotSpeed = NumberRange.new(-90, 90)
-			pe.Size = size
-			pe.Transparency = transparency
-			pe.Acceleration = accel
-			pe.Drag = 1
-			pe.LightEmission = light
-			pe.LightInfluence = 0
-			pe.Texture = texture
+		local baseTorso = game:GetService("ReplicatedStorage").Assets.Killers.JohnDoe.OldRig:FindFirstChild("Torso")
+		if not baseTorso then
+			baseTorso = game:GetService("ReplicatedStorage").Assets.Killers.JohnDoe.MainRig:FindFirstChild("Torso")
+		end
+		local baseAuras = {}
+		if baseTorso then
+			for _, d in ipairs(baseTorso:GetChildren()) do
+				if d:IsA("ParticleEmitter") and d.Name == "Aura" then
+					baseAuras[#baseAuras + 1] = d
+				end
+			end
+		end
+		if #baseAuras == 0 then
+			warn("[avatar-swap] Base JohnDoe torso Aura emitter not found")
+			rec.auraAdded = false
+			return
+		end
+		local redColor = ColorSequence.new(Color3.fromRGB(255, 0, 0))
+		local blackColor = ColorSequence.new(Color3.new(0, 0, 0))
+		local colors = { redColor, blackColor }
+		for i = 1, 2 do
+			local tmpl = baseAuras[math.min(i, #baseAuras)]
+			local pe = tmpl:Clone()
+			pe.Name = i == 1 and "LLBaseAura_Red" or "LLBaseAura_Black"
+			pe.Color = colors[i]
 			pe.Enabled = true
 			pe:SetAttribute("LLRedBlackAura", true)
-			pe.Parent = attachment
-			return pe
+			pe.Parent = torso
+			rec.added[#rec.added + 1] = pe
 		end
-
-		make("LLRedBlackAura_Red", redSequence, 16,
-			NumberRange.new(0.65, 1.15), NumberRange.new(0.6, 1.6),
-			NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(0.3, 1.15),
-				NumberSequenceKeypoint.new(0.7, 1.55), NumberSequenceKeypoint.new(1, 0.5),
-			}),
-			NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(0.55, 0.62),
-				NumberSequenceKeypoint.new(1, 1),
-			}),
-			Vector3.new(0, 0.45, 0), "rbxassetid://120290150718428", 0.35)
-		make("LLRedBlackAura_Black", blackSequence, 12,
-			NumberRange.new(0.9, 1.5), NumberRange.new(0.25, 0.9),
-			NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(0.5, 2.2),
-				NumberSequenceKeypoint.new(1, 1.4),
-			}),
-			NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.28), NumberSequenceKeypoint.new(0.5, 0.58),
-				NumberSequenceKeypoint.new(1, 1),
-			}),
-			Vector3.new(0, 0.3, 0), "rbxassetid://103320631160808", 0)
 	end
 
 	-- ============================================================
@@ -1105,8 +1076,141 @@ return function(context)
 		end
 	end)
 
+	local HALO_SEGMENTS = 32
+	local HALO_CENTER_RADIUS = 0.84
+	local HALO_BAND_WIDTH = 0.16
+	local HALO_HEIGHT = 0.05
+	local haloFollow = { ring = nil, head = nil, pos = nil, vel = Vector3.zero }
+
+	local function haloLocalOffset(index)
+		local ang = (index - 1) / HALO_SEGMENTS * math.pi * 2
+		local px = math.cos(ang) * HALO_CENTER_RADIUS
+		local pz = math.sin(ang) * HALO_CENTER_RADIUS
+		local tangent = Vector3.new(-math.sin(ang), 0, math.cos(ang))
+		local up = Vector3.new(0, 1, 0)
+		return CFrame.fromMatrix(Vector3.new(px, 0, pz), tangent, up, tangent:Cross(up))
+	end
+
+	local function buildHaloRing(misc)
+		local ring = Instance.new("Model")
+		ring.Name = "HaloRing"
+		local segLen = (2 * math.pi * HALO_CENTER_RADIUS) / HALO_SEGMENTS + 0.03
+		for i = 1, HALO_SEGMENTS do
+			local seg = Instance.new("Part")
+			seg.Name = string.format("HaloSeg_%02d", i)
+			seg:SetAttribute("HaloIndex", i)
+			seg.Shape = Enum.PartType.Block
+			seg.Size = Vector3.new(segLen, HALO_HEIGHT, HALO_BAND_WIDTH)
+			seg.Color = Color3.fromRGB(255, 215, 0)
+			seg.Material = Enum.Material.Neon
+			seg.Transparency = 0
+			seg.Reflectance = 0
+			seg.Anchored = true
+			seg.CanCollide = false
+			seg.CanTouch = false
+			seg.CanQuery = true
+			seg.Massless = true
+			seg.CastShadow = true
+			seg.TopSurface = Enum.SurfaceType.Smooth
+			seg.BottomSurface = Enum.SurfaceType.Smooth
+			seg.Parent = ring
+			seg.CFrame = haloLocalOffset(i)
+		end
+		ring.Parent = misc
+		return ring
+	end
+
+	local function getLivingLegendHead()
+		local localChar = Players.LocalPlayer.Character
+		if localChar and localChar:IsDescendantOf(workspace) and localChar:GetAttribute("SkinName") == "LivingLegendJohnDoe" then
+			local head = localChar:FindFirstChild("Head")
+			if head then return head end
+		end
+		for _, pl in ipairs(Players:GetPlayers()) do
+			local ch = pl.Character
+			if ch and ch ~= localChar and ch:IsDescendantOf(workspace) and ch:GetAttribute("SkinName") == "LivingLegendJohnDoe" then
+				local head = ch:FindFirstChild("Head")
+				if head then return head end
+			end
+		end
+		return nil
+	end
+
+	local function updateHaloPosition(dt)
+		local misc = workspace:FindFirstChild("Misc")
+		local ring = misc and misc:FindFirstChild("HaloRing")
+		local head = getLivingLegendHead()
+		if not (ring and ring:IsA("Model") and head) then return end
+		local sourceHalo = misc:FindFirstChild("Halo")
+		local base
+		if sourceHalo and sourceHalo:IsA("BasePart") then
+			base = sourceHalo.CFrame
+		else
+			local now = os.clock()
+			base = CFrame.new(head.Position + Vector3.new(0, 1.95 + math.sin(now * 1.9) * 0.16, 0))
+		end
+		haloFollow.ring = ring
+		haloFollow.head = head
+		for _, seg in ipairs(ring:GetChildren()) do
+			local idx = seg:GetAttribute("HaloIndex")
+			if seg:IsA("BasePart") and type(idx) == "number" then
+				seg.CFrame = base * haloLocalOffset(idx)
+			end
+		end
+	end
+
+	local function patchHalo()
+		local misc = workspace:FindFirstChild("Misc")
+		if not misc then return end
+		-- Keep the original halo part as a hidden anchor so anything referencing it stays valid.
+		local sourceHalo = misc:FindFirstChild("Halo")
+		if sourceHalo and sourceHalo:IsA("BasePart") then
+			if sourceHalo.Transparency ~= 1 then sourceHalo.Transparency = 1 end
+			if sourceHalo.CastShadow then sourceHalo.CastShadow = false end
+			if not sourceHalo.Anchored then sourceHalo.Anchored = true end
+			if sourceHalo.CanCollide then sourceHalo.CanCollide = false end
+			if sourceHalo.CanTouch then sourceHalo.CanTouch = false end
+			if sourceHalo.CanQuery then sourceHalo.CanQuery = false end
+		end
+		local oldCircle = misc:FindFirstChild("HaloCircle")
+		if oldCircle then oldCircle:Destroy() end
+		local targetHead = getLivingLegendHead()
+		local ring = misc:FindFirstChild("HaloRing")
+		if not targetHead then
+			if ring then ring:Destroy() end
+			haloFollow.ring = nil
+			haloFollow.head = nil
+			haloFollow.pos = nil
+			haloFollow.vel = Vector3.zero
+			return
+		end
+		local ringValid = ring and ring:IsA("Model") and #ring:GetChildren() == HALO_SEGMENTS
+		if not ringValid then
+			if ring then ring:Destroy() end
+			ring = buildHaloRing(misc)
+		end
+		for _, seg in ipairs(ring:GetChildren()) do
+			if seg:IsA("BasePart") then
+				if not seg.Anchored then seg.Anchored = true end
+				if seg.CanCollide then seg.CanCollide = false end
+				if seg.CanTouch then seg.CanTouch = false end
+				if not seg.CastShadow then seg.CastShadow = true end
+			end
+		end
+		if haloFollow.ring ~= ring then
+			haloFollow.ring = ring
+			haloFollow.head = nil
+			haloFollow.pos = nil
+			haloFollow.vel = Vector3.zero
+		end
+		updateHaloPosition(0.016)
+	end
+
+	context:Connect(RunService.RenderStepped, updateHaloPosition)
+
 	local function ensure()
 		if not context:IsAlive() then return end
+		patchHalo()
 		for _, pl in ipairs(Players:GetPlayers()) do
 			considerModel(pl.Character)
 		end
