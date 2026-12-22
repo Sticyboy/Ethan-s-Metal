@@ -2788,6 +2788,120 @@ function startGeneralAimbot(duration, customSmoothness)
     end)
 end
 
+local johnDoePatternActive = false
+
+function startJohnDoeCorruptEnergy()
+    if not aimbotEnabled then return end
+    if johnDoePatternActive then return end
+    johnDoePatternActive = true
+    task.spawn(function()
+        local myChar = lp.Character
+        local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+        if not myRoot then johnDoePatternActive = false return end
+        local map = Workspace:FindFirstChild("Map")
+        local ing = map and map:FindFirstChild("Ingame")
+        if not ing then johnDoePatternActive = false return end
+        local events = {}
+        local conn = ing.ChildAdded:Connect(function(c)
+            if c:IsA("BasePart") and c.Name == "SpikeCollision" then
+                events[#events + 1] = os.clock()
+            end
+        end)
+        local t0 = os.clock()
+        while #events == 0 and os.clock() - t0 < 5 do task.wait(0.003) end
+        if #events == 0 then
+            conn:Disconnect()
+            johnDoePatternActive = false
+            return
+        end
+        local targets = getValidTargets()
+        if #targets == 0 then
+            conn:Disconnect()
+            johnDoePatternActive = false
+            return
+        end
+        local target = targets[1]
+        for _, t in ipairs(targets) do
+            if t.obj:GetAttribute("Username") == "duxxiitowerdefense" then target = t break end
+        end
+        local pred = getPredictedPosition(target.obj, aimbotPredictionMultiplier)
+        if not pred then pred = target.part and target.part.Position end
+        if not pred then
+            conn:Disconnect()
+            johnDoePatternActive = false
+            return
+        end
+        local R0 = myRoot.Position
+        local ux0, uz0, vx0, vz0 = 0, -1, 1, 0
+        local function updateAimAxis()
+            local tp = getPredictedPosition(target.obj, aimbotPredictionMultiplier)
+            if not tp then return false end
+            local dx, dz = tp.X - R0.X, tp.Z - R0.Z
+            local m = math.sqrt(dx * dx + dz * dz)
+            if m < 0.5 then return false end
+            ux0, uz0 = dx / m, dz / m
+            vx0, vz0 = -uz0, ux0
+            return true
+        end
+        if not updateAimAxis() then
+            local lv = Camera.CFrame.LookVector
+            local lm = math.sqrt(lv.X * lv.X + lv.Z * lv.Z)
+            if lm < 1e-3 then lv = Vector3.new(0, 0, -1) lm = 1 end
+            ux0, uz0 = lv.X / lm, lv.Z / lm
+            vx0, vz0 = -uz0, ux0
+        end
+        local Lpre = 3.30
+        local altB = 0.0445
+        local function preAim(i, sign)
+            local r = 4 * math.max(i, 1)
+            local ang = math.clamp(math.asin(math.clamp(sign * Lpre / r, -1, 1)), -math.rad(10), math.rad(10))
+            return Vector3.new(math.cos(ang) * ux0 + math.sin(ang) * vx0, 0, math.cos(ang) * uz0 + math.sin(ang) * vz0)
+        end
+        local function poseDir(dir)
+            myRoot.CFrame = CFrame.lookAt(R0, R0 + dir)
+            local cp = R0 + Vector3.new(0, 4, 0)
+            Camera.CFrame = CFrame.lookAt(cp, cp + dir)
+        end
+        local wasAnchored = myRoot.Anchored
+        myRoot.Anchored = true
+        aimbotActive = true
+        aimbotCurrentTarget = target.obj
+        createTargetSphere(target.obj, Color3.fromRGB(255, 0, 0), aimbotPredictionMultiplier)
+        local altDir = preAim(1, 1)
+        poseDir(altDir)
+        local firstT = events[1]
+        local nextFlip = firstT - altB * 0.5
+        local flipSign = 1
+        local flipIndex = 1
+        local endT = firstT + 4.2
+        while #events < 31 and os.clock() < endT do
+            local now = os.clock()
+            local hum = target.obj:FindFirstChildOfClass("Humanoid")
+            if not hum or hum.Health <= 0 then break end
+            updateAimAxis()
+            if #events >= 2 then
+                local dt = events[#events] - events[#events - 1]
+                if dt > 0.02 and dt < 0.08 then altB = altB * 0.8 + dt * 0.2 end
+            end
+            if now >= nextFlip then
+                flipSign = -flipSign
+                flipIndex = math.clamp(#events + 1, 1, 31)
+                nextFlip += altB
+            end
+            altDir = preAim(flipIndex, flipSign)
+            poseDir(altDir)
+            task.wait(0.003)
+        end
+        conn:Disconnect()
+        myRoot.Anchored = wasAnchored
+        aimbotActive = false
+        aimbotCurrentTarget = nil
+        if currentTargetSphere then pcall(function() currentTargetSphere:Destroy() end); currentTargetSphere = nil end
+        if currentSphereConnection then pcall(function() currentSphereConnection:Disconnect() end); currentSphereConnection = nil end
+        johnDoePatternActive = false
+    end)
+end
+
 function updateAimbot()
     if not aimbotEnabled then
         if aimbotConnection then aimbotConnection:Disconnect(); aimbotConnection = nil end
@@ -5827,7 +5941,7 @@ function setupInputHook()
             elseif isNoli then startNoliAimbot()
             elseif isNosferatuChar then startGeneralAimbot(0.9)
             elseif isSixer then startGeneralAimbot(1.45)
-            elseif isJohnDoe then startGeneralAimbot(4.5)
+            elseif isJohnDoe then startJohnDoeCorruptEnergy()
             elseif isShedletsky then startGeneralAimbot(1.1)
             elseif is1x1x1x1 then startGeneralAimbot(2.1)
             elseif isSlasher then startGeneralAimbot(0.95)
