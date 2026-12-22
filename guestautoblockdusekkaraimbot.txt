@@ -498,6 +498,7 @@ bloodOrbConnection = nil
 killerM1WarningEnabled = false
 
 aimbotEnabled = false
+johnDoeImprisonmentMode = false
 aimbotSmoothness = 0.1
 aimbotMaxDistance = 50
 aimbotFOV = 90
@@ -786,6 +787,10 @@ function refreshIndicators()
     if showAimbot then
         addIndicatorLabel("Aimbot: " .. (aimbotEnabled and "True" or "False"),
             aimbotEnabled and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0), 1)
+        if team == "Killer" and charName == "JohnDoe" then
+            addIndicatorLabel("Imprisonment: " .. (johnDoeImprisonmentMode and "True" or "False"),
+                johnDoeImprisonmentMode and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0), 2)
+        end
     end
 
     if team == "Killer" and charName == "Nosferatu" then
@@ -2795,12 +2800,31 @@ function startJohnDoeCorruptEnergy()
     if johnDoePatternActive then return end
     johnDoePatternActive = true
     task.spawn(function()
+        local function cleanup()
+            if currentTargetSphere then pcall(function() currentTargetSphere:Destroy() end); currentTargetSphere = nil end
+            if currentSphereConnection then pcall(function() currentSphereConnection:Disconnect() end); currentSphereConnection = nil end
+            aimbotActive = false
+            aimbotCurrentTarget = nil
+            johnDoePatternActive = false
+        end
         local myChar = lp.Character
         local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
         if not myRoot then johnDoePatternActive = false return end
         local map = Workspace:FindFirstChild("Map")
         local ing = map and map:FindFirstChild("Ingame")
         if not ing then johnDoePatternActive = false return end
+        local targets = getValidTargets()
+        if #targets == 0 then johnDoePatternActive = false return end
+        local target = targets[1]
+        for _, t in ipairs(targets) do
+            if t.obj:GetAttribute("Username") == "duxxiitowerdefense" then target = t break end
+        end
+        local pred = getPredictedPosition(target.obj, aimbotPredictionMultiplier)
+        if not pred then pred = target.part and target.part.Position end
+        if not pred then johnDoePatternActive = false return end
+        aimbotActive = true
+        aimbotCurrentTarget = target.obj
+        createTargetSphere(target.obj, Color3.fromRGB(255, 0, 0), aimbotPredictionMultiplier)
         local events = {}
         local conn = ing.ChildAdded:Connect(function(c)
             if c:IsA("BasePart") and c.Name == "SpikeCollision" then
@@ -2808,27 +2832,17 @@ function startJohnDoeCorruptEnergy()
             end
         end)
         local t0 = os.clock()
-        while #events == 0 and os.clock() - t0 < 5 do task.wait(0.003) end
+        while #events == 0 and os.clock() - t0 < 5 do
+            if not aimbotEnabled or not aimbotActive or not johnDoeImprisonmentMode then
+                conn:Disconnect()
+                cleanup()
+                return
+            end
+            task.wait(0.003)
+        end
         if #events == 0 then
             conn:Disconnect()
-            johnDoePatternActive = false
-            return
-        end
-        local targets = getValidTargets()
-        if #targets == 0 then
-            conn:Disconnect()
-            johnDoePatternActive = false
-            return
-        end
-        local target = targets[1]
-        for _, t in ipairs(targets) do
-            if t.obj:GetAttribute("Username") == "duxxiitowerdefense" then target = t break end
-        end
-        local pred = getPredictedPosition(target.obj, aimbotPredictionMultiplier)
-        if not pred then pred = target.part and target.part.Position end
-        if not pred then
-            conn:Disconnect()
-            johnDoePatternActive = false
+            cleanup()
             return
         end
         local R0 = myRoot.Position
@@ -2864,9 +2878,6 @@ function startJohnDoeCorruptEnergy()
         end
         local wasAnchored = myRoot.Anchored
         myRoot.Anchored = true
-        aimbotActive = true
-        aimbotCurrentTarget = target.obj
-        createTargetSphere(target.obj, Color3.fromRGB(255, 0, 0), aimbotPredictionMultiplier)
         local altDir = preAim(1, 1)
         poseDir(altDir)
         local firstT = events[1]
@@ -2878,7 +2889,7 @@ function startJohnDoeCorruptEnergy()
         local endT = firstT + 4.2
         while #events < 31 and os.clock() < endT do
             local now = os.clock()
-            if not aimbotEnabled or not aimbotActive then break end
+            if not aimbotEnabled or not aimbotActive or not johnDoeImprisonmentMode then break end
             if not myRoot.Parent then break end
             if #events > lastCount then
                 lastCount = #events
@@ -2903,11 +2914,7 @@ function startJohnDoeCorruptEnergy()
         end
         conn:Disconnect()
         myRoot.Anchored = wasAnchored
-        aimbotActive = false
-        aimbotCurrentTarget = nil
-        if currentTargetSphere then pcall(function() currentTargetSphere:Destroy() end); currentTargetSphere = nil end
-        if currentSphereConnection then pcall(function() currentSphereConnection:Disconnect() end); currentSphereConnection = nil end
-        johnDoePatternActive = false
+        cleanup()
     end)
 end
 
@@ -5789,7 +5796,32 @@ function updateStunImmuneIndicator(killer)
     if u and u == lp.Name then return end
     local isImmune = false
     if hrp:FindFirstChild("InvincibleFX") then isImmune = true end
-    if hrp:FindFirstChild("StunProtection") then isImmune = true end
+    if hrp:FindFirstChild("StunProtection") then isImmune = true end    if not isImmune then
+        for _, d in ipairs(killer:GetDescendants()) do
+            local n = d.Name
+            if n == "StunProtectionVFX" or string.find(n, "StunProtection", 1, true) or string.find(n, "StunImmune", 1, true) then
+                if d:IsA("BasePart") then isImmune = true break end
+            end
+        end
+    end
+    if not isImmune then
+        local ing = Workspace:FindFirstChild("Map") and Workspace.Map:FindFirstChild("Ingame")
+        if ing then
+            for _, c in ipairs(ing:GetChildren()) do
+                local n = c.Name
+                if n == "StunProtectionVFX" or string.find(n, "StunProtection", 1, true) or string.find(n, "StunImmune", 1, true) then
+                    local list = c:IsA("BasePart") and {c} or c:GetDescendants()
+                    for _, p in ipairs(list) do
+                        if p:IsA("BasePart") and p.Parent and (p.Position - hrp.Position).Magnitude <= 15 then
+                            isImmune = true
+                            break
+                        end
+                    end
+                end
+                if isImmune then break end
+            end
+        end
+    end
     local ex = hrp:FindFirstChild("StunImmuneBillboard")
     if isImmune then
         if not ex then
@@ -5950,7 +5982,7 @@ function setupInputHook()
             elseif isNoli then startNoliAimbot()
             elseif isNosferatuChar then startGeneralAimbot(0.9)
             elseif isSixer then startGeneralAimbot(1.45)
-            elseif isJohnDoe then startJohnDoeCorruptEnergy()
+            elseif isJohnDoe then if johnDoeImprisonmentMode then startJohnDoeCorruptEnergy() else startGeneralAimbot(4.5) end
             elseif isShedletsky then startGeneralAimbot(1.1)
             elseif is1x1x1x1 then startGeneralAimbot(2.1)
             elseif isSlasher then startGeneralAimbot(0.95)
@@ -6360,6 +6392,8 @@ TechTab = Window:CreateTab("Tech", 4483362458)
 TechTab:CreateToggle({ Name = "Auto Blood Orb (Sixer)", CurrentValue = false, Flag = "AutoBloodOrbToggle", Callback = function(Value) autoBloodOrb = Value; if Value then startBloodOrbLoop(); SendNotif("Auto Blood Orb", "Enabled", 2) else if bloodOrbConnection then bloodOrbConnection:Disconnect(); bloodOrbConnection = nil end; SendNotif("Auto Blood Orb", "Disabled", 1) end end })
 TechTab:CreateToggle({ Name = "Auto Azure Puzzle (QTE Solver)", CurrentValue = false, Flag = "AutoPuzzleToggle", Callback = function(Value) autoPuzzleEnabled = Value; if Value then startAutoPuzzle(); SendNotif("Auto Puzzle", "Enabled", 2) else stopAutoPuzzle(); SendNotif("Auto Puzzle", "Disabled", 1) end end })
 
+JohnDoeImprisonmentToggle = TechTab:CreateToggle({ Name = "John Doe Imprisonment Mode", CurrentValue = false, Flag = "JohnDoeImprisonmentToggle", Callback = function(Value) johnDoeImprisonmentMode = Value; refreshIndicators(); SendNotif("John Doe Imprisonment Mode", Value and "Enabled" or "Disabled", Value and 2 or 1) end })
+TechTab:CreateKeybind({ Name = "John Doe Imprisonment Mode Keybind", CurrentKeybind = "Y", HoldToInteract = false, Flag = "JohnDoeImprisonmentKey", Callback = function() if not amIJohnDoe() then return end; local ns = not johnDoeImprisonmentMode; JohnDoeImprisonmentToggle:Set(ns); SendNotif("John Doe Imprisonment Mode", ns and "Enabled" or "Disabled", 1) end })
 AimbotTab = Window:CreateTab("Aimbot", 4483362458)
 AimbotToggle = AimbotTab:CreateToggle({ Name = "Enable Aimbot", CurrentValue = false, Flag = "AimbotToggle", Callback = function(Value) aimbotEnabled = Value; if Value then updateAimbot(); if aimbotUseFOV then createFOVCircle() end; SendNotif("Aimbot", "Enabled", 2) else if aimbotConnection then aimbotConnection:Disconnect(); aimbotConnection = nil end; if aimbotFOVCircle then pcall(function() aimbotFOVCircle:Destroy() end); aimbotFOVCircle = nil end; stopAimbot(); stopStalkerAim(); if stalkerAimStopTimer then pcall(function() task.cancel(stalkerAimStopTimer) end); stalkerAimStopTimer = nil end; positionHistory = {}; SendNotif("Aimbot", "Disabled", 1) end end })
 AimbotTab:CreateKeybind({ Name = "Toggle Aimbot (Keybind)", CurrentKeybind = "Z", HoldToInteract = false, Flag = "AimbotToggleKey", Callback = function() local ns = not aimbotEnabled; AimbotToggle:Set(ns); SendNotif("Aimbot", ns and "Enabled" or "Disabled", 1) end })
