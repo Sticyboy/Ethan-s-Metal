@@ -2873,9 +2873,18 @@ function startJohnDoeCorruptEnergy()
         local nextFlip = firstT - altB * 0.5
         local flipSign = 1
         local flipIndex = 1
+        local lastEventT = firstT
+        local lastCount = #events
         local endT = firstT + 4.2
         while #events < 31 and os.clock() < endT do
             local now = os.clock()
+            if not aimbotEnabled or not aimbotActive then break end
+            if not myRoot.Parent then break end
+            if #events > lastCount then
+                lastCount = #events
+                lastEventT = now
+            end
+            if now - lastEventT > 0.45 then break end
             local hum = target.obj:FindFirstChildOfClass("Humanoid")
             if not hum or hum.Health <= 0 then break end
             updateAimAxis()
