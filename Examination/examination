@@ -1,9 +1,10 @@
 -- ============================================================
---  NPC/PLAYER HIGHLIGHTER WITH HEALTH TEXT & AIMBOT
+--  NPC/PLAYER HIGHLIGHTER WITH HEALTH TEXT & AIMBOT + GIFT ESP
 --  - Red highlight for NPCs (workspace.Characters)
 --  - Green highlight for other players
 --  - Names above characters (green for players, red for enemies)
 --  - Health text below name (color coded by %)
+--  - Gift ESP: gold highlight + gift name above spawned gifts
 --  - Aimbot (hold right click to aim at closest target)
 --  - Wall check (transparent objects ignored)
 -- ============================================================
@@ -38,12 +39,19 @@ local highlightingEnabled = false
 local aimbotEnabled = false
 local wallCheckEnabled = true
 local aimbotTargetPlayers = false -- NEW: whether aimbot also targets players
+local showGifts = true
+local giftColor = Color3.fromRGB(255, 200, 0)
+local highlightTransparency = 0.4
 local highlightData = {}
+local giftData = {}
 local scanConnection = nil
 local cleanupConnection = nil
+local giftAddedConnection = nil
+local giftRemovedConnection = nil
 local aimbotConnection = nil
 local healthUpdateConnection = nil
 local retryQueue = {}
+local lastGiftScan = 0
 
 -- Aimbot Settings
 local aimbotFOV = 200
@@ -506,14 +514,6 @@ local function scanCharacters()
     end
 end
 
--- ===== FORCE REFRESH =====
-local function forceRefreshHighlights()
-    for character, _ in pairs(highlightData) do
-        rebuildBillboard(character)
-    end
-    scanCharacters()
-end
-
 -- ===== HEALTH UPDATER (fixes "Label" bug for freshly spawned enemies) =====
 local function startHealthUpdater()
     if healthUpdateConnection then return end
@@ -532,6 +532,138 @@ local function stopHealthUpdater()
         healthUpdateConnection:Disconnect()
         healthUpdateConnection = nil
     end
+end
+
+-- ===== GIFT ESP =====
+local function formatGiftName(rawName)
+    local name = tostring(rawName or "Gift")
+    name = name:gsub("_", " ")
+    name = name:gsub("(%u+)(%u%l)", "%1 %2")
+    name = name:gsub("(%l)(%u)", "%1 %2")
+    name = name:gsub("%s+", " ")
+    return name
+end
+
+local function removeGiftHighlight(giftPart)
+    local data = giftData[giftPart]
+    if not data then return end
+    if data.highlight then pcall(function() data.highlight:Destroy() end) end
+    if data.billboard then pcall(function() data.billboard:Destroy() end) end
+    giftData[giftPart] = nil
+end
+
+local function clearAllGiftHighlights()
+    for giftPart, _ in pairs(giftData) do
+        removeGiftHighlight(giftPart)
+    end
+    giftData = {}
+end
+
+local function highlightGift(giftModel, giftPart)
+    if not giftModel or not giftPart or not giftPart.Parent then return end
+    if not highlightingEnabled or not showGifts then return end
+    if giftData[giftPart] then return end
+
+    local color = giftColor
+    local displayName = formatGiftName(giftModel.Name)
+
+    local highlight = Instance.new("Highlight")
+    highlight.Name = "Highlighter_GiftHighlight"
+    highlight.Adornee = giftPart
+    highlight.FillColor = color
+    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+    highlight.FillTransparency = highlightTransparency
+    highlight.OutlineTransparency = 0
+    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+    highlight.Parent = giftPart
+
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = "Highlighter_GiftBillboard"
+    billboard.Adornee = giftPart
+    billboard.Size = UDim2.new(0, 180, 0, 34)
+    billboard.StudsOffset = Vector3.new(0, 2.5, 0)
+    billboard.AlwaysOnTop = true
+    billboard.Parent = giftPart
+
+    local nameLabel = Instance.new("TextLabel")
+    nameLabel.Name = "Highlighter_GiftNameLabel"
+    nameLabel.Size = UDim2.fromScale(1, 1)
+    nameLabel.BackgroundTransparency = 1
+    nameLabel.Text = displayName
+    nameLabel.TextColor3 = color
+    nameLabel.TextStrokeTransparency = 0
+    nameLabel.TextStrokeColor3 = Color3.new(0, 0, 0)
+    nameLabel.TextScaled = true
+    nameLabel.Font = Enum.Font.GothamBold
+    nameLabel.Parent = billboard
+
+    giftData[giftPart] = { highlight = highlight, billboard = billboard, nameLabel = nameLabel, model = giftModel, name = displayName }
+end
+
+local function scanGifts()
+    if not highlightingEnabled or not showGifts then
+        clearAllGiftHighlights()
+        return
+    end
+
+    local seen = {}
+
+    local function consider(giftModel, giftPart)
+        if not giftModel or not giftPart or not giftPart.Parent then return end
+        if not giftPart:IsDescendantOf(Workspace) then return end
+        seen[giftPart] = true
+
+        local data = giftData[giftPart]
+        if not data then
+            highlightGift(giftModel, giftPart)
+        elseif not data.highlight or not data.highlight.Parent
+            or not data.billboard or not data.billboard.Parent
+            or not data.nameLabel or not data.nameLabel.Parent
+            or (data.model and data.model ~= giftPart.Parent) then
+            removeGiftHighlight(giftPart)
+            highlightGift(giftModel, giftPart)
+        end
+    end
+
+    -- Spawned gifts are Models parented to Workspace with a child named "Gift".
+    for _, child in ipairs(Workspace:GetChildren()) do
+        if child:IsA("Model") then
+            local gift = child:FindFirstChild("Gift")
+            if gift and gift:IsA("BasePart") then
+                consider(child, gift)
+            end
+        end
+    end
+
+    -- Also support the RealGiftModels folder if gifts are staged there.
+    local realGifts = Workspace:FindFirstChild("RealGiftModels")
+    if realGifts then
+        for _, child in ipairs(realGifts:GetChildren()) do
+            if child:IsA("Model") then
+                local gift = child:FindFirstChild("Gift")
+                if gift and gift:IsA("BasePart") then
+                    consider(child, gift)
+                end
+            end
+        end
+    end
+
+    for giftPart, data in pairs(giftData) do
+        if not seen[giftPart] or not giftPart.Parent or (data.model and data.model ~= giftPart.Parent) then
+            removeGiftHighlight(giftPart)
+        end
+    end
+end
+
+-- ===== FORCE REFRESH =====
+local function forceRefreshHighlights()
+    for character, _ in pairs(highlightData) do
+        rebuildBillboard(character)
+    end
+    scanCharacters()
+
+    clearAllGiftHighlights()
+    scanGifts()
 end
 
 -- ===== AIMBOT FUNCTIONS =====
@@ -625,6 +757,7 @@ local function clearAllHighlights()
         removeHighlight(character)
     end
     highlightData = {}
+    clearAllGiftHighlights()
     retryQueue = {}
 end
 
@@ -634,6 +767,7 @@ local function startHighlighting()
 
     highlightingEnabled = true
     scanCharacters()
+    scanGifts()
 
     local charsFolder = getCharactersFolder()
     if charsFolder then
@@ -650,14 +784,43 @@ local function startHighlighting()
         end)
     end
 
+    if giftAddedConnection then
+        giftAddedConnection:Disconnect()
+        giftAddedConnection = nil
+    end
+    giftAddedConnection = Workspace.DescendantAdded:Connect(function(inst)
+        if highlightingEnabled and showGifts and inst.Name == "Gift" and inst:IsA("BasePart") then
+            local model = inst.Parent
+            if model and model:IsA("Model") and model:IsDescendantOf(Workspace) then
+                highlightGift(model, inst)
+            end
+        end
+    end)
+
+    if giftRemovedConnection then
+        giftRemovedConnection:Disconnect()
+        giftRemovedConnection = nil
+    end
+    giftRemovedConnection = Workspace.DescendantRemoving:Connect(function(inst)
+        if inst:IsA("BasePart") and giftData[inst] then
+            removeGiftHighlight(inst)
+        end
+    end)
+
     if scanConnection then
         scanConnection:Disconnect()
         scanConnection = nil
     end
 
+    lastGiftScan = os.clock()
     scanConnection = RunService.Heartbeat:Connect(function()
         if highlightingEnabled then
             scanCharacters()
+            local now = os.clock()
+            if now - lastGiftScan >= 0.5 then
+                lastGiftScan = now
+                scanGifts()
+            end
         end
     end)
 
@@ -665,7 +828,7 @@ local function startHighlighting()
 
     Rayfield:Notify({
         Title = "Highlighter",
-        Content = "Enabled - NPCs red, Players green, Health text shown",
+        Content = "Enabled - NPCs red, Players green, Gifts gold, Health text shown",
         Duration = 3,
     })
 end
@@ -682,6 +845,16 @@ local function stopHighlighting()
     if cleanupConnection then
         cleanupConnection:Disconnect()
         cleanupConnection = nil
+    end
+
+    if giftAddedConnection then
+        giftAddedConnection:Disconnect()
+        giftAddedConnection = nil
+    end
+
+    if giftRemovedConnection then
+        giftRemovedConnection:Disconnect()
+        giftRemovedConnection = nil
     end
 
     stopHealthUpdater()
@@ -709,6 +882,21 @@ local HighlightToggle = MainTab:CreateToggle({
             startHighlighting()
         else
             stopHighlighting()
+        end
+    end
+})
+
+MainTab:CreateToggle({
+    Name = "Show Gifts (ESP)",
+    CurrentValue = true,
+    Flag = "ShowGifts",
+    Callback = function(Value)
+        showGifts = Value
+        if highlightingEnabled then
+            if not Value then
+                clearAllGiftHighlights()
+            end
+            scanGifts()
         end
     end
 })
@@ -741,6 +929,23 @@ local PlayerColorPicker = MainTab:CreateColorPicker({
     end
 })
 
+local GiftColorPicker = MainTab:CreateColorPicker({
+    Name = "Gift Color",
+    Color = Color3.fromRGB(255, 200, 0),
+    Flag = "GiftColor",
+    Callback = function(Value)
+        giftColor = Value
+        for _, data in pairs(giftData) do
+            if data and data.highlight then
+                data.highlight.FillColor = Value
+            end
+            if data and data.nameLabel then
+                data.nameLabel.TextColor3 = Value
+            end
+        end
+    end
+})
+
 local TransparencySlider = MainTab:CreateSlider({
     Name = "Highlight Transparency",
     Range = {0, 100},
@@ -750,7 +955,13 @@ local TransparencySlider = MainTab:CreateSlider({
     Flag = "Transparency",
     Callback = function(Value)
         local trans = Value / 100
+        highlightTransparency = trans
         for _, data in pairs(highlightData) do
+            if data and data.highlight then
+                data.highlight.FillTransparency = trans
+            end
+        end
+        for _, data in pairs(giftData) do
             if data and data.highlight then
                 data.highlight.FillTransparency = trans
             end
@@ -860,6 +1071,7 @@ MainTab:CreateButton({
         clearAllHighlights()
         if highlightingEnabled then
             scanCharacters()
+            scanGifts()
         end
         Rayfield:Notify({
             Title = "Highlighter",
@@ -875,6 +1087,7 @@ MainTab:CreateParagraph({
     Title = "Info",
     Content = "NPCs (workspace.Characters) → Red highlight + Red name\n" ..
               "Other Players → Green highlight + Green name\n" ..
+              "Gifts → Gold highlight + Gift name (Workspace gift models)\n" ..
               "Health text below name, colored by HP %\n" ..
               "  Green = healthy (>60%)\n" ..
               "  Yellow = hurt (30-60%)\n" ..
@@ -891,6 +1104,6 @@ MainTab:CreateParagraph({
 
 Rayfield:LoadConfiguration()
 
-print("✅ Highlighter loaded - NPCs red, Players green, color-coded health text")
+print("✅ Highlighter loaded - NPCs red, Players green, Gifts gold, color-coded health text")
 print("✅ Wall check ignores fully transparent objects")
 print("✅ Aimbot can target players via the 'Aimbot Players Too' toggle")
