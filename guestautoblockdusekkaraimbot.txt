@@ -1,4 +1,7 @@
-Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+local repo = "https://raw.githubusercontent.com/deividcomsono/Obsidian/main/"
+local Library = loadstring(game:HttpGet(repo .. "Library.lua"))()
+local ThemeManager = loadstring(game:HttpGet(repo .. "addons/ThemeManager.lua"))()
+local SaveManager = loadstring(game:HttpGet(repo .. "addons/SaveManager.lua"))()
 
 -- LOCAL services
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -6312,21 +6315,31 @@ function useSilentAim()
 end
 
 -- ===== UI =====
-Window = Rayfield:CreateWindow({
-    Name = "Pillager Cheats",
-    LoadingTitle = "Loading...",
-    LoadingSubtitle = "All Features Included",
-    ConfigurationSaving = { Enabled = true, FolderName = "PillagerCheats", FileName = "Settings" },
-    Discord = { Enabled = false },
-    KeySystem = false
+Window = ThemeManager:SetLibrary(Library)
+ThemeManager:SetFolder("PillagerCheats")
+SaveManager:SetLibrary(Library)
+SaveManager:SetFolder("PillagerCheats")
+SaveManager:IgnoreThemeSettings()
+SaveManager:SetIgnoreIndexes({ "MenuKeybind" })
+
+Window = Library:CreateWindow({
+    Title = "Pillager Cheats",
+    Footer = "All Features Included",
+    NotifySide = "Right",
 })
 
-AutoBlockTab = Window:CreateTab("Auto Block", 4483362458)
+AutoBlockTab = Window:AddTab("Auto Block", "shield")
+TechTab = Window:AddTab("Tech", "cpu")
+AimbotTab = Window:AddTab("Aimbot", "crosshair")
+VisualsTab = Window:AddTab("Visuals", "eye")
+DusekkarTab = Window:AddTab("Dusekkar", "ghost")
+SettingsTab = Window:AddTab("Settings", "settings")
 
-GuestToggle = AutoBlockTab:CreateToggle({
-    Name = "1. Guest Auto Block (All killers) - Presses Q",
-    CurrentValue = false,
-    Flag = "GuestAutoBlockToggle",
+local AutoBlockBox = AutoBlockTab:AddGroupbox({ Side = "Left", Name = "Auto Block", IconName = "shield" })
+
+GuestToggle = AutoBlockBox:AddToggle("GuestAutoBlockToggle", {
+    Text = "1. Guest Auto Block (All killers) - Presses Q",
+    Default = false,
     Callback = function(Value)
         if amIGuest1337() then
             autoBlockForGuest = Value
@@ -6336,22 +6349,21 @@ GuestToggle = AutoBlockTab:CreateToggle({
     end
 })
 
-AutoBlockTab:CreateKeybind({
-    Name = "Guest Auto Block Keybind", CurrentKeybind = "T", HoldToInteract = false, Flag = "GuestAutoBlockKey",
+GuestToggle:AddKeyPicker("GuestAutoBlockKey", {
+    Text = "Guest Auto Block Keybind", Default = "T", Mode = "Toggle",
     Callback = function()
         if amIGuest1337() then
             local nv = not autoBlockForGuest
-            GuestToggle:Set(nv)
+            GuestToggle:SetValue(nv)
             autoBlockForGuest = nv
             SendNotif("Guest Auto Block", nv and "Enabled" or "Disabled", 1)
         end
     end
 })
 
-SevenNToggle = AutoBlockTab:CreateToggle({
-    Name = "2. 7n7 Auto Clone",
-    CurrentValue = false,
-    Flag = "SevenNAutoCloneToggle",
+SevenNToggle = AutoBlockBox:AddToggle("SevenNAutoCloneToggle", {
+    Text = "2. 7n7 Auto Clone",
+    Default = false,
     Callback = function(Value)
         if amI7n7() then
             autoCloneFor7n7 = Value
@@ -6361,47 +6373,66 @@ SevenNToggle = AutoBlockTab:CreateToggle({
     end
 })
 
-AutoBlockTab:CreateKeybind({
-    Name = "7n7 Auto Clone Keybind", CurrentKeybind = "Y", HoldToInteract = false, Flag = "SevenNAutoCloneKey",
+SevenNToggle:AddKeyPicker("SevenNAutoCloneKey", {
+    Text = "7n7 Auto Clone Keybind", Default = "Y", Mode = "Toggle",
     Callback = function()
         if amI7n7() then
             local nv = not autoCloneFor7n7
-            SevenNToggle:Set(nv)
+            SevenNToggle:SetValue(nv)
             autoCloneFor7n7 = nv
             SendNotif("7n7 Auto Clone", nv and "Enabled" or "Disabled", 1)
         end
     end
 })
 
-AutoBlockTab:CreateToggle({ Name = "3. Raging Pace Auto Parry (Slasher) - Presses R", CurrentValue = false, Flag = "RagingPaceAutoParry", Callback = function(Value) ragingPaceAutoParry = Value; SendNotif("Slasher", "Raging Pace Auto Parry " .. (Value and "Enabled" or "Disabled"), 1) end })
-AutoBlockTab:CreateToggle({ Name = "4. Error 404 Auto Parry (JohnDoe) - Presses R", CurrentValue = false, Flag = "Error404AutoParry", Callback = function(Value) error404AutoParry = Value; SendNotif("JohnDoe", "Error 404 Auto Parry " .. (Value and "Enabled" or "Disabled"), 1) end })
-AutoBlockTab:CreateToggle({ Name = "5. Blood Hunt Auto Parry (Sixer) - Presses R", CurrentValue = false, Flag = "BloodHuntAutoParry", Callback = function(Value) bloodHuntAutoParry = Value; SendNotif("Sixer", "Blood Hunt Auto Parry " .. (Value and "Enabled" or "Disabled"), 1) end })
-AutoBlockTab:CreateToggle({ Name = "6. Raging Pace Auto Punish (Slasher) - Presses R", CurrentValue = false, Flag = "RagingPaceAutoPunish", Callback = function(Value) ragingPaceAutoPunish = Value; SendNotif("Slasher", "Raging Pace Auto Punish " .. (Value and "Enabled" or "Disabled"), 1) end })
-AutoBlockTab:CreateToggle({ Name = "7. Mass Infection Auto Punish (1x1x1x1) - Presses Q", CurrentValue = false, Flag = "OnexOnexOnexOneAutoPunish", Callback = function(Value) onexOnexOnexOneAutoPunish = Value; SendNotif("1x1x1x1", "Mass Infection Auto Punish " .. (Value and "Enabled" or "Disabled"), 1) end })
+AutoBlockBox:AddToggle("RagingPaceAutoParry", { Text = "3. Raging Pace Auto Parry (Slasher) - Presses R", Default = false, Callback = function(Value) ragingPaceAutoParry = Value; SendNotif("Slasher", "Raging Pace Auto Parry " .. (Value and "Enabled" or "Disabled"), 1) end })
+AutoBlockBox:AddToggle("Error404AutoParry", { Text = "4. Error 404 Auto Parry (JohnDoe) - Presses R", Default = false, Callback = function(Value) error404AutoParry = Value; SendNotif("JohnDoe", "Error 404 Auto Parry " .. (Value and "Enabled" or "Disabled"), 1) end })
+AutoBlockBox:AddToggle("BloodHuntAutoParry", { Text = "5. Blood Hunt Auto Parry (Sixer) - Presses R", Default = false, Callback = function(Value) bloodHuntAutoParry = Value; SendNotif("Sixer", "Blood Hunt Auto Parry " .. (Value and "Enabled" or "Disabled"), 1) end })
+AutoBlockBox:AddToggle("RagingPaceAutoPunish", { Text = "6. Raging Pace Auto Punish (Slasher) - Presses R", Default = false, Callback = function(Value) ragingPaceAutoPunish = Value; SendNotif("Slasher", "Raging Pace Auto Punish " .. (Value and "Enabled" or "Disabled"), 1) end })
+AutoBlockBox:AddToggle("OnexOnexOnexOneAutoPunish", { Text = "7. Mass Infection Auto Punish (1x1x1x1) - Presses Q", Default = false, Callback = function(Value) onexOnexOnexOneAutoPunish = Value; SendNotif("1x1x1x1", "Mass Infection Auto Punish " .. (Value and "Enabled" or "Disabled"), 1) end })
 
-AutoBlockTab:CreateSlider({ Name = "Block Chance", Range = {0,100}, Increment = 5, Suffix = "%", CurrentValue = 100, Flag = "BlockChance", Callback = function(Value) blockChance = Value end })
-AutoBlockTab:CreateToggle({ Name = "Auto Switch Block/Charge", CurrentValue = false, Flag = "AutoSwitchToggle", Callback = function(Value) autoSwitchBlockCharge = Value; if not Value then autoblocktype = originalBlockType else originalBlockType = autoblocktype end end })
-AutoBlockTab:CreateButton({ Name = "Change auto block type", Callback = function() if autoblocktype == "Block" then autoblocktype = "Charge"; originalBlockType = "Charge"; SendNotif("Block Type", "Switched to Charge", 1.5) elseif autoblocktype == "Charge" then autoblocktype = "Block"; originalBlockType = "Block"; SendNotif("Block Type", "Switched to Block", 1.5) end end })
-AutoBlockTab:CreateInput({ Name = "Block Delay (seconds)", PlaceholderText = "0", RemoveTextAfterFocusLost = false, Flag = "blockdelaynumber", Callback = function(Text) blockdelay = tonumber(Text) or 0 end })
-AutoBlockTab:CreateToggle({ Name = "Enable Facing Check", CurrentValue = true, Flag = "FacingCheckToggle", Callback = function(Value) facingCheckEnabled = Value; if not isPlayingAsSpecialKiller then originalFacingCheckState = Value end end })
-AutoBlockTab:CreateInput({ Name = "Facing Check angle (DOT)", PlaceholderText = "-0.3", RemoveTextAfterFocusLost = false, Flag = "Facingcheckdot", Callback = function(Text) customFacingDot = tonumber(Text) or -0.3 end })
-AutoBlockTab:CreateInput({ Name = "Detection Range", PlaceholderText = "18", RemoveTextAfterFocusLost = false, Flag = "DetectionRange", Callback = function(Text) detectionRange = tonumber(Text) or 18 end })
-AutoBlockTab:CreateToggle({ Name = "Range Visual", CurrentValue = false, Flag = "KillerCircleToggle", Callback = function(Value) killerCirclesVisible = Value; if not Value then for _, c in pairs(detectionCircles) do safeDestroyCircle(c) end; detectionCircles = {} end end })
+AutoBlockBox:AddSlider("BlockChance", { Text = "Block Chance", Min = 0, Max = 100, Rounding = 0, Suffix = "%", Default = 100, Callback = function(Value) blockChance = Value end })
+AutoBlockBox:AddToggle("AutoSwitchToggle", { Text = "Auto Switch Block/Charge", Default = false, Callback = function(Value) autoSwitchBlockCharge = Value; if not Value then autoblocktype = originalBlockType else originalBlockType = autoblocktype end end })
+AutoBlockBox:AddButton({ Text = "Change auto block type", Func = function() if autoblocktype == "Block" then autoblocktype = "Charge"; originalBlockType = "Charge"; SendNotif("Block Type", "Switched to Charge", 1.5) elseif autoblocktype == "Charge" then autoblocktype = "Block"; originalBlockType = "Block"; SendNotif("Block Type", "Switched to Block", 1.5) end end })
+AutoBlockBox:AddInput("blockdelaynumber", { Text = "Block Delay (seconds)", Placeholder = "0", Default = "", ClearTextOnFocus = false, Finished = false, Callback = function(Text) blockdelay = tonumber(Text) or 0 end })
+AutoBlockBox:AddToggle("FacingCheckToggle", { Text = "Enable Facing Check", Default = true, Callback = function(Value) facingCheckEnabled = Value; if not isPlayingAsSpecialKiller then originalFacingCheckState = Value end end })
+AutoBlockBox:AddInput("Facingcheckdot", { Text = "Facing Check angle (DOT)", Placeholder = "-0.3", Default = "", ClearTextOnFocus = false, Finished = false, Callback = function(Text) customFacingDot = tonumber(Text) or -0.3 end })
+AutoBlockBox:AddInput("DetectionRange", { Text = "Detection Range", Placeholder = "18", Default = "", ClearTextOnFocus = false, Finished = false, Callback = function(Text) detectionRange = tonumber(Text) or 18 end })
+AutoBlockBox:AddToggle("KillerCircleToggle", { Text = "Range Visual", Default = false, Callback = function(Value) killerCirclesVisible = Value; if not Value then for _, c in pairs(detectionCircles) do safeDestroyCircle(c) end; detectionCircles = {} end end })
 
-TechTab = Window:CreateTab("Tech", 4483362458)
-TechTab:CreateToggle({ Name = "Auto Blood Orb (Sixer)", CurrentValue = false, Flag = "AutoBloodOrbToggle", Callback = function(Value) autoBloodOrb = Value; if Value then startBloodOrbLoop(); SendNotif("Auto Blood Orb", "Enabled", 2) else if bloodOrbConnection then bloodOrbConnection:Disconnect(); bloodOrbConnection = nil end; SendNotif("Auto Blood Orb", "Disabled", 1) end end })
-TechTab:CreateToggle({ Name = "Auto Azure Puzzle (QTE Solver)", CurrentValue = false, Flag = "AutoPuzzleToggle", Callback = function(Value) autoPuzzleEnabled = Value; if Value then startAutoPuzzle(); SendNotif("Auto Puzzle", "Enabled", 2) else stopAutoPuzzle(); SendNotif("Auto Puzzle", "Disabled", 1) end end })
+local TechBox = TechTab:AddGroupbox({ Side = "Left", Name = "Tech", IconName = "cpu" })
+TechBox:AddToggle("AutoBloodOrbToggle", { Text = "Auto Blood Orb (Sixer)", Default = false, Callback = function(Value) autoBloodOrb = Value; if Value then startBloodOrbLoop(); SendNotif("Auto Blood Orb", "Enabled", 2) else if bloodOrbConnection then bloodOrbConnection:Disconnect(); bloodOrbConnection = nil end; SendNotif("Auto Blood Orb", "Disabled", 1) end end })
+TechBox:AddToggle("AutoPuzzleToggle", { Text = "Auto Azure Puzzle (QTE Solver)", Default = false, Callback = function(Value) autoPuzzleEnabled = Value; if Value then startAutoPuzzle(); SendNotif("Auto Puzzle", "Enabled", 2) else stopAutoPuzzle(); SendNotif("Auto Puzzle", "Disabled", 1) end end })
 
-JohnDoeImprisonmentToggle = TechTab:CreateToggle({ Name = "John Doe Imprisonment Mode", CurrentValue = false, Flag = "JohnDoeImprisonmentToggle", Callback = function(Value) johnDoeImprisonmentMode = Value; refreshIndicators(); SendNotif("John Doe Imprisonment Mode", Value and "Enabled" or "Disabled", Value and 2 or 1) end })
-TechTab:CreateKeybind({ Name = "John Doe Imprisonment Mode Keybind", CurrentKeybind = "T", HoldToInteract = false, Flag = "JohnDoeImprisonmentKey", Callback = function() if not amIJohnDoe() then return end; local ns = not johnDoeImprisonmentMode; JohnDoeImprisonmentToggle:Set(ns); SendNotif("John Doe Imprisonment Mode", ns and "Enabled" or "Disabled", 1) end })
-AimbotTab = Window:CreateTab("Aimbot", 4483362458)
-AimbotToggle = AimbotTab:CreateToggle({ Name = "Enable Aimbot", CurrentValue = false, Flag = "AimbotToggle", Callback = function(Value) aimbotEnabled = Value; if Value then updateAimbot(); if aimbotUseFOV then createFOVCircle() end; SendNotif("Aimbot", "Enabled", 2) else if aimbotConnection then aimbotConnection:Disconnect(); aimbotConnection = nil end; if aimbotFOVCircle then pcall(function() aimbotFOVCircle:Destroy() end); aimbotFOVCircle = nil end; stopAimbot(); stopStalkerAim(); if stalkerAimStopTimer then pcall(function() task.cancel(stalkerAimStopTimer) end); stalkerAimStopTimer = nil end; positionHistory = {}; SendNotif("Aimbot", "Disabled", 1) end end })
-AimbotTab:CreateKeybind({ Name = "Toggle Aimbot (Keybind)", CurrentKeybind = "Z", HoldToInteract = false, Flag = "AimbotToggleKey", Callback = function() local ns = not aimbotEnabled; AimbotToggle:Set(ns); SendNotif("Aimbot", ns and "Enabled" or "Disabled", 1) end })
+JohnDoeImprisonmentToggle = TechBox:AddToggle("JohnDoeImprisonmentToggle", {
+    Text = "John Doe Imprisonment Mode",
+    Default = false,
+    Callback = function(Value)
+        johnDoeImprisonmentMode = Value
+        refreshIndicators()
+        SendNotif("John Doe Imprisonment Mode", Value and "Enabled" or "Disabled", Value and 2 or 1)
+    end
+})
 
-twoTimeBackstabToggle = AimbotTab:CreateToggle({
-    Name = "TwoTime: Face Same Side As Killer (Backstab Mode)",
-    CurrentValue = false,
-    Flag = "TwoTimeBackstabToggle",
+JohnDoeImprisonmentToggle:AddKeyPicker("JohnDoeImprisonmentKey", {
+    Text = "John Doe Imprisonment Mode Keybind",
+    Default = "Y",
+    Mode = "Toggle",
+    Callback = function()
+        if not amIJohnDoe() then return end
+        local ns = not johnDoeImprisonmentMode
+        JohnDoeImprisonmentToggle:SetValue(ns)
+        SendNotif("John Doe Imprisonment Mode", ns and "Enabled" or "Disabled", 1)
+    end
+})
+
+local AimbotBox = AimbotTab:AddGroupbox({ Side = "Left", Name = "Aimbot", IconName = "crosshair" })
+AimbotToggle = AimbotBox:AddToggle("AimbotToggle", { Text = "Enable Aimbot", Default = false, Callback = function(Value) aimbotEnabled = Value; if Value then updateAimbot(); if aimbotUseFOV then createFOVCircle() end; SendNotif("Aimbot", "Enabled", 2) else if aimbotConnection then aimbotConnection:Disconnect(); aimbotConnection = nil end; if aimbotFOVCircle then pcall(function() aimbotFOVCircle:Destroy() end); aimbotFOVCircle = nil end; stopAimbot(); stopStalkerAim(); if stalkerAimStopTimer then pcall(function() task.cancel(stalkerAimStopTimer) end); stalkerAimStopTimer = nil end; positionHistory = {}; SendNotif("Aimbot", "Disabled", 1) end end })
+AimbotToggle:AddKeyPicker("AimbotToggleKey", { Text = "Toggle Aimbot (Keybind)", Default = "Z", Mode = "Toggle", Callback = function() local ns = not aimbotEnabled; AimbotToggle:SetValue(ns); SendNotif("Aimbot", ns and "Enabled" or "Disabled", 1) end })
+
+twoTimeBackstabToggle = AimbotBox:AddToggle("TwoTimeBackstabToggle", {
+    Text = "TwoTime: Face Same Side As Killer (Backstab Mode)",
+    Default = false,
     Callback = function(Value)
         if not amITwoTime() then return end
         faceSameSideAsKiller = Value
@@ -6409,68 +6440,67 @@ twoTimeBackstabToggle = AimbotTab:CreateToggle({
     end
 })
 
-AimbotTab:CreateSlider({
-    Name = "TwoTime Dash Stab Aim Duration",
-    Range = {0.05, 0.5},
-    Increment = 0.05,
+AimbotBox:AddSlider("DashStabAimDuration", {
+    Text = "TwoTime Dash Stab Aim Duration",
+    Min = 0.05,
+    Max = 0.5,
+    Rounding = 2,
     Suffix = "s",
-    CurrentValue = 0.35,
-    Flag = "DashStabAimDuration",
+    Default = 0.35,
     Callback = function(Value)
         dashStabAimDuration = Value
     end
 })
 
-AimbotTab:CreateSlider({
-    Name = "Dash Stab Side Distance (Killer's Right)",
-    Range = {1, 10},
-    Increment = 0.5,
+AimbotBox:AddSlider("DashStabSideDistanceRight", {
+    Text = "Dash Stab Side Distance (Killer's Right)",
+    Min = 1,
+    Max = 10,
+    Rounding = 1,
     Suffix = " studs",
-    CurrentValue = 5,
-    Flag = "DashStabSideDistanceRight",
+    Default = 5,
     Callback = function(Value)
         dashStabSideDistanceRight = Value
     end
 })
 
-AimbotTab:CreateSlider({
-    Name = "Dash Stab Side Distance (Killer's Left)",
-    Range = {1, 10},
-    Increment = 0.5,
+AimbotBox:AddSlider("DashStabSideDistanceLeft", {
+    Text = "Dash Stab Side Distance (Killer's Left)",
+    Min = 1,
+    Max = 10,
+    Rounding = 1,
     Suffix = " studs",
-    CurrentValue = 3,
-    Flag = "DashStabSideDistanceLeft",
+    Default = 3,
     Callback = function(Value)
         dashStabSideDistanceLeft = Value
     end
 })
 
-AimbotTab:CreateKeybind({
-    Name = "Toggle TwoTime Backstab Mode",
-    CurrentKeybind = "None",
-    HoldToInteract = false,
-    Flag = "TwoTimeBackstabKeybind",
+twoTimeBackstabToggle:AddKeyPicker("TwoTimeBackstabKeybind", {
+    Text = "Toggle TwoTime Backstab Mode",
+    Default = "None",
+    Mode = "Toggle",
     Callback = function()
         if not amITwoTime() then return end
         local nv = not faceSameSideAsKiller
         faceSameSideAsKiller = nv
-        if twoTimeBackstabToggle then twoTimeBackstabToggle:Set(nv) end
+        if twoTimeBackstabToggle then twoTimeBackstabToggle:SetValue(nv) end
         SendNotif("TwoTime", nv and "Facing Same Side TRUE" or "Facing Same Side FALSE", 1)
     end
 })
 
-AimbotTab:CreateSlider({ Name = "Aimbot Smoothness", Range = {0.01,0.5}, Increment = 0.01, Suffix = "", CurrentValue = 0.1, Flag = "AimbotSmoothness", Callback = function(Value) aimbotSmoothness = Value end })
-AimbotTab:CreateSlider({ Name = "Prediction Distance Multiplier", Range = {1,3}, Increment = 0.1, Suffix = "x", CurrentValue = 1, Flag = "PredictionMultiplier", Callback = function(Value) aimbotPredictionMultiplier = Value; SendNotif("Prediction", "Multiplier set to " .. Value .. "x", 1) end })
-AimbotTab:CreateSlider({ Name = "Max Distance", Range = {10,200}, Increment = 5, Suffix = "studs", CurrentValue = 50, Flag = "AimbotMaxDistance", Callback = function(Value) aimbotMaxDistance = Value end })
-FOVModeToggle = AimbotTab:CreateToggle({ Name = "FOV Mode (ON) / Nearest Mode (OFF)", CurrentValue = true, Flag = "FOVModeToggle", Callback = function(Value) aimbotUseFOV = Value; if aimbotEnabled then if Value then createFOVCircle(); SendNotif("Target Mode", "Using FOV circle", 2) else if aimbotFOVCircle then pcall(function() aimbotFOVCircle:Destroy() end); aimbotFOVCircle = nil end; SendNotif("Target Mode", "Using nearest target", 2) end end end })
-AimbotTab:CreateSlider({ Name = "Field of View Size", Range = {30,360}, Increment = 5, Suffix = "degrees", CurrentValue = 90, Flag = "AimbotFOV", Callback = function(Value) aimbotFOV = Value; if aimbotEnabled and aimbotUseFOV then createFOVCircle() end end })
-VisualsTab = Window:CreateTab("Visuals", 4483362458)
-VisualsTab:CreateToggle({ Name = "Show Stun Immune Indicator", CurrentValue = false, Flag = "StunImmuneToggle", Callback = function(Value) stunImmuneEnabled = Value; if Value then if KillersFolder then for _, k in ipairs(KillersFolder:GetChildren()) do local hrp = k:FindFirstChild("HumanoidRootPart") if hrp then local bb = hrp:FindFirstChild("StunImmuneBillboard") if bb then bb:Destroy() end end end end; startStunImmuneLoop(); setupStunImmuneListeners(); SendNotif("Stun Immune", "Enabled", 2) else if stunImmuneLoop then task.cancel(stunImmuneLoop); stunImmuneLoop = nil end; if KillersFolder then for _, k in ipairs(KillersFolder:GetChildren()) do local hrp = k:FindFirstChild("HumanoidRootPart") if hrp then local bb = hrp:FindFirstChild("StunImmuneBillboard") if bb then bb:Destroy() end end end end; SendNotif("Stun Immune", "Disabled", 1) end end })
+AimbotBox:AddSlider("AimbotSmoothness", { Text = "Aimbot Smoothness", Min = 0.01, Max = 0.5, Rounding = 2, Suffix = "", Default = 0.1, Callback = function(Value) aimbotSmoothness = Value end })
+AimbotBox:AddSlider("PredictionMultiplier", { Text = "Prediction Distance Multiplier", Min = 1, Max = 3, Rounding = 1, Suffix = "x", Default = 1, Callback = function(Value) aimbotPredictionMultiplier = Value; SendNotif("Prediction", "Multiplier set to " .. Value .. "x", 1) end })
+AimbotBox:AddSlider("AimbotMaxDistance", { Text = "Max Distance", Min = 10, Max = 200, Rounding = 0, Suffix = "studs", Default = 50, Callback = function(Value) aimbotMaxDistance = Value end })
+FOVModeToggle = AimbotBox:AddToggle("FOVModeToggle", { Text = "FOV Mode (ON) / Nearest Mode (OFF)", Default = true, Callback = function(Value) aimbotUseFOV = Value; if aimbotEnabled then if Value then createFOVCircle(); SendNotif("Target Mode", "Using FOV circle", 2) else if aimbotFOVCircle then pcall(function() aimbotFOVCircle:Destroy() end); aimbotFOVCircle = nil end; SendNotif("Target Mode", "Using nearest target", 2) end end end })
+AimbotBox:AddSlider("AimbotFOV", { Text = "Field of View Size", Min = 30, Max = 360, Rounding = 0, Suffix = "degrees", Default = 90, Callback = function(Value) aimbotFOV = Value; if aimbotEnabled and aimbotUseFOV then createFOVCircle() end end })
 
-VisualsTab:CreateToggle({
-    Name = "Killer M1 Warning",
-    CurrentValue = false,
-    Flag = "KillerM1WarningToggle",
+local VisualsBox = VisualsTab:AddGroupbox({ Side = "Left", Name = "Visuals", IconName = "eye" })
+VisualsBox:AddToggle("StunImmuneToggle", { Text = "Show Stun Immune Indicator", Default = false, Callback = function(Value) stunImmuneEnabled = Value; if Value then if KillersFolder then for _, k in ipairs(KillersFolder:GetChildren()) do local hrp = k:FindFirstChild("HumanoidRootPart") if hrp then local bb = hrp:FindFirstChild("StunImmuneBillboard") if bb then bb:Destroy() end end end end; startStunImmuneLoop(); setupStunImmuneListeners(); SendNotif("Stun Immune", "Enabled", 2) else if stunImmuneLoop then task.cancel(stunImmuneLoop); stunImmuneLoop = nil end; if KillersFolder then for _, k in ipairs(KillersFolder:GetChildren()) do local hrp = k:FindFirstChild("HumanoidRootPart") if hrp then local bb = hrp:FindFirstChild("StunImmuneBillboard") if bb then bb:Destroy() end end end end; SendNotif("Stun Immune", "Disabled", 1) end end })
+
+VisualsBox:AddToggle("KillerM1WarningToggle", {
+    Text = "Killer M1 Warning",
+    Default = false,
     Callback = function(Value)
         killerM1WarningEnabled = Value
         if Value then
@@ -6484,10 +6514,9 @@ VisualsTab:CreateToggle({
     end
 })
 
-KillerCooldownToggle = VisualsTab:CreateToggle({
-    Name = "Show Ability Cooldowns (Killers)",
-    CurrentValue = false,
-    Flag = "KillerCooldownToggle",
+KillerCooldownToggle = VisualsBox:AddToggle("KillerCooldownToggle", {
+    Text = "Show Ability Cooldowns (Killers)",
+    Default = false,
     Callback = function(Value)
         slasherTrackerEnabled = Value; if Value then startSlasherTracking() else stopSlasherTracking() end
         onexTrackerEnabled = Value; if Value then startOnexTracking() else stopOnexTracking() end
@@ -6502,10 +6531,9 @@ KillerCooldownToggle = VisualsTab:CreateToggle({
     end
 })
 
-CooldownTrackerToggle = VisualsTab:CreateToggle({
-    Name = "Show Ability Cooldowns (Survivors)",
-    CurrentValue = false,
-    Flag = "ShowCooldowns",
+CooldownTrackerToggle = VisualsBox:AddToggle("ShowCooldowns", {
+    Text = "Show Ability Cooldowns (Survivors)",
+    Default = false,
     Callback = function(Value)
         cooldownTrackerEnabled = Value
         if Value then
@@ -6541,10 +6569,9 @@ CooldownTrackerToggle = VisualsTab:CreateToggle({
     end
 })
 
-VisualsTab:CreateToggle({
-    Name = "Ability Warner (1x1x1x1 Tracking)",
-    CurrentValue = false,
-    Flag = "AbilityWarnerToggle",
+VisualsBox:AddToggle("AbilityWarnerToggle", {
+    Text = "Ability Warner (1x1x1x1 Tracking)",
+    Default = false,
     Callback = function(Value)
         abilityWarnerEnabled = Value
         if Value then startAbilityWarner(); SendNotif("Ability Warner", "Enabled", 2)
@@ -6552,14 +6579,14 @@ VisualsTab:CreateToggle({
     end
 })
 
-VisualsTab:CreateSlider({ Name = "Line Length", Range = {10,150}, Increment = 5, Suffix = " studs", CurrentValue = 150, Flag = "AbilityWarnerLineLength", Callback = function(Value) abilityWarnerLineLength = Value end })
-VisualsTab:CreateSlider({ Name = "Line Transparency", Range = {0,1}, Increment = 0.05, Suffix = "", CurrentValue = 0, Flag = "AbilityWarnerLineTransparency", Callback = function(Value) abilityWarnerLineTransparency = Value end })
-VisualsTab:CreateSlider({ Name = "Mass Infection Duration", Range = {1,10}, Increment = 0.5, Suffix = " seconds", CurrentValue = 3, Flag = "AbilityWarnerMassInfectionDuration", Callback = function(Value) abilityWarnerMassInfectionDuration = Value end })
-VisualsTab:CreateSlider({ Name = "Entanglement Duration", Range = {0.5,5}, Increment = 0.5, Suffix = " seconds", CurrentValue = 1.5, Flag = "AbilityWarnerEntanglementDuration", Callback = function(Value) abilityWarnerEntanglementDuration = Value end })
+VisualsBox:AddSlider("AbilityWarnerLineLength", { Text = "Line Length", Min = 10, Max = 150, Rounding = 0, Suffix = " studs", Default = 150, Callback = function(Value) abilityWarnerLineLength = Value end })
+VisualsBox:AddSlider("AbilityWarnerLineTransparency", { Text = "Line Transparency", Min = 0, Max = 1, Rounding = 2, Suffix = "", Default = 0, Callback = function(Value) abilityWarnerLineTransparency = Value end })
+VisualsBox:AddSlider("AbilityWarnerMassInfectionDuration", { Text = "Mass Infection Duration", Min = 1, Max = 10, Rounding = 1, Suffix = " seconds", Default = 3, Callback = function(Value) abilityWarnerMassInfectionDuration = Value end })
+VisualsBox:AddSlider("AbilityWarnerEntanglementDuration", { Text = "Entanglement Duration", Min = 0.5, Max = 5, Rounding = 1, Suffix = " seconds", Default = 1.5, Callback = function(Value) abilityWarnerEntanglementDuration = Value end })
 
-VisualsTab:CreateButton({
-    Name = "Clear All Warner Lines",
-    Callback = function()
+VisualsBox:AddButton({
+    Text = "Clear All Warner Lines",
+    Func = function()
         for _, d in ipairs(abilityWarnerActiveLines) do destroyWarnerLineData(d) end
         abilityWarnerActiveLines = {}
         abilityWarnerKillerLineMap = {}
@@ -6572,12 +6599,11 @@ VisualsTab:CreateButton({
     end
 })
 
-VisualsTab:CreateToggle({ Name = "Inventory ESP - Shows items below survivors", CurrentValue = false, Flag = "InventoryEspToggle", Callback = function(Value) inventoryEspEnabled = Value; if Value then updateInventoryESP(); if not inventoryEspConnection then inventoryEspConnection = RunService.Heartbeat:Connect(function() updateInventoryESP() end) end; SendNotif("Inventory ESP", "Enabled", 2) else for _, bb in pairs(inventoryEspBillboards) do pcall(function() bb:Destroy() end) end; inventoryEspBillboards = {}; if inventoryEspConnection then inventoryEspConnection:Disconnect(); inventoryEspConnection = nil end; SendNotif("Inventory ESP", "Disabled", 1) end end })
+VisualsBox:AddToggle("InventoryEspToggle", { Text = "Inventory ESP - Shows items below survivors", Default = false, Callback = function(Value) inventoryEspEnabled = Value; if Value then updateInventoryESP(); if not inventoryEspConnection then inventoryEspConnection = RunService.Heartbeat:Connect(function() updateInventoryESP() end) end; SendNotif("Inventory ESP", "Enabled", 2) else for _, bb in pairs(inventoryEspBillboards) do pcall(function() bb:Destroy() end) end; inventoryEspBillboards = {}; if inventoryEspConnection then inventoryEspConnection:Disconnect(); inventoryEspConnection = nil end; SendNotif("Inventory ESP", "Disabled", 1) end end })
 
-VisualsTab:CreateToggle({
-    Name = "Enable Indicators",
-    CurrentValue = false,
-    Flag = "IndicatorsToggle",
+VisualsBox:AddToggle("IndicatorsToggle", {
+    Text = "Enable Indicators",
+    Default = false,
     Callback = function(Value)
         indicatorsEnabled = Value
         refreshIndicators()
@@ -6585,11 +6611,10 @@ VisualsTab:CreateToggle({
     end
 })
 
-DusekkarTab = Window:CreateTab("Dusekkar", 4483362458)
-DusekkarToggle = DusekkarTab:CreateToggle({
-    Name = "Enable Dusekkar Silent Aim",
-    CurrentValue = false,
-    Flag = "DusekkarToggle",
+local DusekkarBox = DusekkarTab:AddGroupbox({ Side = "Left", Name = "Dusekkar", IconName = "ghost" })
+DusekkarToggle = DusekkarBox:AddToggle("DusekkarToggle", {
+    Text = "Enable Dusekkar Silent Aim",
+    Default = false,
     Callback = function(Value)
         dusekkarEnabled = Value
         if Value then
@@ -6604,18 +6629,19 @@ DusekkarToggle = DusekkarTab:CreateToggle({
         end
     end
 })
-DusekkarTab:CreateDropdown({ Name = "Target Mode", Options = {"Survivors","Killers"}, CurrentOption = "Survivors", Flag = "DusekkarTargetMode", Callback = function(Option) if not amIDusekkar() then return end; dusekkarTargetMode = Option; SendNotif("Dusekkar", "Now targeting: " .. Option, 1) end })
-DusekkarTab:CreateSlider({ Name = "Prediction Multiplier", Range = {1,3}, Increment = 0.1, Suffix = "x", CurrentValue = 1.0, Flag = "DusekkarPrediction", Callback = function(Value) dusekkarPredictionMultiplier = Value; SendNotif("Dusekkar", "Prediction set to " .. Value .. "x", 1) end })
-DusekkarTab:CreateKeybind({ Name = "Switch Target Mode", CurrentKeybind = "G", HoldToInteract = false, Flag = "DusekkarSwitchKey", Callback = function() if not amIDusekkar() then return end; if dusekkarTargetMode == "Survivors" then dusekkarTargetMode = "Killers" else dusekkarTargetMode = "Survivors" end; SendNotif("Dusekkar", "Now targeting: " .. dusekkarTargetMode, 2) end })
-DusekkarTab:CreateKeybind({ Name = "Fire Plasma Beam (Silent)", CurrentKeybind = "F", HoldToInteract = false, Flag = "DusekkarFireKey", Callback = function() if not dusekkarEnabled then return end; if not amIDusekkar() then return end; useSilentAim() end })
+DusekkarBox:AddDropdown("DusekkarTargetMode", { Text = "Target Mode", Values = {"Survivors","Killers"}, Default = "Survivors", Callback = function(Option) if not amIDusekkar() then return end; dusekkarTargetMode = Option; SendNotif("Dusekkar", "Now targeting: " .. Option, 1) end })
+DusekkarBox:AddSlider("DusekkarPrediction", { Text = "Prediction Multiplier", Min = 1, Max = 3, Rounding = 1, Suffix = "x", Default = 1.0, Callback = function(Value) dusekkarPredictionMultiplier = Value; SendNotif("Dusekkar", "Prediction set to " .. Value .. "x", 1) end })
+local DusekkarSwitchLabel = DusekkarBox:AddLabel({ Text = "Switch Target Mode", DoesWrap = false })
+DusekkarSwitchLabel:AddKeyPicker("DusekkarSwitchKey", { Text = "Switch Target Mode", Default = "G", Mode = "Press", Callback = function() if not amIDusekkar() then return end; if dusekkarTargetMode == "Survivors" then dusekkarTargetMode = "Killers" else dusekkarTargetMode = "Survivors" end; SendNotif("Dusekkar", "Now targeting: " .. dusekkarTargetMode, 2) end })
+local DusekkarFireLabel = DusekkarBox:AddLabel({ Text = "Fire Plasma Beam (Silent)", DoesWrap = false })
+DusekkarFireLabel:AddKeyPicker("DusekkarFireKey", { Text = "Fire Plasma Beam (Silent)", Default = "F", Mode = "Press", Callback = function() if not dusekkarEnabled then return end; if not amIDusekkar() then return end; useSilentAim() end })
 
 -- ==== NOSFERATU SILENT AIM UI ====
-DusekkarTab:CreateSection("Nosferatu Silent Aim")
+local NosferatuBox = DusekkarTab:AddGroupbox({ Side = "Right", Name = "Nosferatu Silent Aim", IconName = "sparkles" })
 
-NosferatuSilentAimToggle = DusekkarTab:CreateToggle({
-    Name = "Enable Nosferatu Silent Aim",
-    CurrentValue = false,
-    Flag = "NosferatuSilentAimToggle",
+NosferatuSilentAimToggle = NosferatuBox:AddToggle("NosferatuSilentAimToggle", {
+    Text = "Enable Nosferatu Silent Aim",
+    Default = false,
     Callback = function(Value)
         nosferatuSilentAimEnabled = Value
         if Value then
@@ -6631,36 +6657,35 @@ NosferatuSilentAimToggle = DusekkarTab:CreateToggle({
     end
 })
 
-DusekkarTab:CreateKeybind({
-    Name = "Toggle Silent Aim",
-    CurrentKeybind = "H",
-    HoldToInteract = false,
-    Flag = "NosferatuToggleAimKey",
+NosferatuSilentAimToggle:AddKeyPicker("NosferatuToggleAimKey", {
+    Text = "Toggle Silent Aim",
+    Default = "H",
+    Mode = "Toggle",
     Callback = function()
         if not amINosferatu() then return end
         local nv = not nosferatuSilentAimEnabled
-        if NosferatuSilentAimToggle then NosferatuSilentAimToggle:Set(nv) end
+        if NosferatuSilentAimToggle then NosferatuSilentAimToggle:SetValue(nv) end
     end
 })
 
-DusekkarTab:CreateSlider({
-    Name = "Prediction Multiplier",
-    Range = {1,3},
-    Increment = 0.1,
+NosferatuBox:AddSlider("NosferatuPrediction", {
+    Text = "Prediction Multiplier",
+    Min = 1,
+    Max = 3,
+    Rounding = 1,
     Suffix = "x",
-    CurrentValue = 2.0,
-    Flag = "NosferatuPrediction",
+    Default = 2.0,
     Callback = function(Value)
         nosferatuSilentAimPrediction = Value
         SendNotif("Nosferatu", "Prediction set to " .. Value .. "x", 1)
     end
 })
 
-DusekkarTab:CreateKeybind({
-    Name = "Fire Hunter's Feast",
-    CurrentKeybind = "R",
-    HoldToInteract = false,
-    Flag = "NosferatuFireKey",
+local NosferatuFireLabel = NosferatuBox:AddLabel({ Text = "Fire Hunter's Feast", DoesWrap = false })
+NosferatuFireLabel:AddKeyPicker("NosferatuFireKey", {
+    Text = "Fire Hunter's Feast",
+    Default = "R",
+    Mode = "Press",
     Callback = function()
         if nosferatuSilentAimEnabled and amINosferatu() then
             fireNosferatuSilentAim()
@@ -6668,11 +6693,14 @@ DusekkarTab:CreateKeybind({
     end
 })
 
+ThemeManager:ApplyToTab(SettingsTab, "palette")
+SaveManager:BuildConfigSection(SettingsTab, "folder-cog")
 initCharacterListeners()
 task.spawn(setupInputHook)
 setupSilentAim()
 refreshUIRefs()
-Rayfield:LoadConfiguration()
+ThemeManager:LoadDefault()
+SaveManager:LoadAutoloadConfig()
 
 RunService.Heartbeat:Connect(function()
     if indicatorsEnabled then pcall(refreshIndicators) end
