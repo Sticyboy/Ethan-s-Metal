@@ -138,8 +138,13 @@ return function(context)
 		end)
 	end
 	local function isLivingLegendActive()
-		local c = game:GetService("Players").LocalPlayer.Character
-		return c ~= nil and c:GetAttribute("SkinName") == "LivingLegendJohnDoe"
+		for _, pl in ipairs(game:GetService("Players"):GetPlayers()) do
+			local c = pl.Character
+			if c and c:IsDescendantOf(workspace) and c:GetAttribute("SkinName") == "LivingLegendJohnDoe" then
+				return true
+			end
+		end
+		return false
 	end
 	local function recolorLLObject(d)
 		if not isLivingLegendActive() then return end
@@ -154,6 +159,18 @@ return function(context)
 			if d.Name == "AtmosphereDoe" then d.Color = llAtmosphereColor end
 		end
 	end
+	local function recolorLLTrailFolders()
+		local map = workspace:FindFirstChild("Map")
+		local ingame = map and map:FindFirstChild("Ingame")
+		if not ingame then return end
+		for _, folder in ipairs(ingame:GetChildren()) do
+			if folder.Name:find("JohnDoeTrail", 1, true) then
+				for _, d in ipairs(folder:GetDescendants()) do
+					recolorLLObject(d)
+				end
+			end
+		end
+	end
 	local function installLLTrailRecolor()
 		for _, d in ipairs(workspace:GetDescendants()) do recolorLLObject(d) end
 		for _, d in ipairs(game:GetService("Lighting"):GetDescendants()) do recolorLLObject(d) end
@@ -161,7 +178,16 @@ return function(context)
 			recolorLLObject(d)
 			if d:IsA("BasePart") and d.Name == "Trail" then
 				for _, q in ipairs(d:GetDescendants()) do recolorLLObject(q) end
+			elseif d:IsA("Folder") and d.Name:find("JohnDoeTrail", 1, true) then
+				for _, q in ipairs(d:GetDescendants()) do recolorLLObject(q) end
 			end
+		end)
+		local since = 0
+		context:Connect(RunService.Heartbeat, function(dt)
+			since += dt
+			if since < 0.5 then return end
+			since = 0
+			recolorLLTrailFolders()
 		end)
 	end
 	local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -997,10 +1023,10 @@ return function(context)
 			warn("[avatar-swap] avatar templates unavailable for " .. skin .. "; hiding only")
 		end
 
-		if applied and skin == "MLGJohnDoe" and char == Players.LocalPlayer.Character then
+		if applied and skin == "MLGJohnDoe" then
 			addEthanAura(rec, char)
 		end
-		if applied and skin == "LivingLegendJohnDoe" and char == Players.LocalPlayer.Character then
+		if applied and skin == "LivingLegendJohnDoe" then
 			addLivingLegendAura(rec, char)
 		end
 		if applied then rec.applied = true end
