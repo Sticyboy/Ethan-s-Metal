@@ -4,10 +4,11 @@
 -- CHANGED: Skating drain multiplier to 1.35x
 -- FIXED: Skating always has 0.2 second delay (sprinting uses normal scaling delay)
 -- FIXED: Script will destroy previous instance if executed twice
--- FIXED: Sprint regen delay now matches the game's Sprinting module:
+-- FIXED: Sprint regen delay now mirrors the game's Sprinting rules:
 --        draining scales 0.2..2s (dt * 0.05), each shift release adds +0.1s
---        (0.1s minimum, 2s cap), empty stamina penalty is 2s. Reads the live
---        in-game timer directly when the module is loaded.
+--        (0.1s minimum, 2s cap), empty stamina penalty is 2s. Fully simulated
+--        from input/movement so infinite stamina or module hooks cannot
+--        desync it (never reads the in-game Sprinting module).
 -- FIXED: Exhausted scaling is +5% drain / -5% regen per level (as in game)
 
 -- Check for existing StaminaGui and destroy it
@@ -100,31 +101,12 @@ local isSprinting = false
 local wasSprinting = false
 local sprintInputActive = false
 
--- Live in-game Sprinting module (source of truth for sprint state / delay)
-local sprintingModule = nil
-local nextSprintModuleCheck = 0
-
-local function getSprintingModule()
-    if sprintingModule then return sprintingModule end
-    local now = os.clock()
-    if now < nextSprintModuleCheck then return nil end
-    nextSprintModuleCheck = now + 1
-    local ok, result = pcall(function()
-        local systems = ReplicatedStorage:FindFirstChild("Systems")
-        local characterFolder = systems and systems:FindFirstChild("Character")
-        local gameFolder = characterFolder and characterFolder:FindFirstChild("Game")
-        local sprinting = gameFolder and gameFolder:FindFirstChild("Sprinting")
-        if not sprinting then return nil end
-        return require(sprinting)
-    end)
-    if ok and type(result) == "table" and result.DefaultsSet then
-        sprintingModule = result
-    end
-    return sprintingModule
-end
+-- The delay timer is simulated locally from input/movement (independent of the
+-- in-game Sprinting module, which infinite stamina can freeze or hook).
 
 -- Input tracking
 local holdingShift = false
+local pendingHeartbeatDt = 0
 
 local localPlayer = Players.LocalPlayer
 local localCharacter = nil
@@ -270,15 +252,6 @@ local function isUsingAbility()
         end
     end
     return false
-end
-
--- Returns the in-game Sprinting module only while it belongs to our character
-local function getLiveSprintingModule()
-    local module = getSprintingModule()
-    if module and module.Character == localCharacter then
-        return module
-    end
-    return nil
 end
 
 local function canAcceptSprintInput()
@@ -436,8 +409,6 @@ localPlayer.CharacterAdded:Connect(function(character)
     setupAbilityBlockerListeners()
     setupExhaustedUIListener()
     setupTrickAudioDetection()
-    nextSprintModuleCheck = 0
-    getSprintingModule()
 end)
 
 -- Inputs
@@ -449,9 +420,9 @@ UserInputService.InputBegan:Connect(function(input, gp)
 end)
 UserInputService.InputEnded:Connect(function(input, gp)
     if input.KeyCode == Enum.KeyCode.LeftShift then
-        -- Fallback replica of the in-game key-release delay rule (used only when
-        -- the live Sprinting module is unavailable; otherwise its timer is read)
-        if sprintInputActive and not getLiveSprintingModule() then
+        -- In-game key-release delay rule: 0.1s min, or +0.1s when already above
+        -- 0.1s (repeated quick taps stack toward the 2s cap)
+        if sprintInputActive then
             if timeUntilStaminaRecovers <= RELEASE_DELAY_MIN then
                 timeUntilStaminaRecovers = RELEASE_DELAY_MIN
             else
@@ -478,38 +449,11 @@ local function updateSprintingState()
         return
     end
     isAbilityBlocking = isUsingAbility()
-
-    local liveSprinting = getLiveSprintingModule()
-    if liveSprinting then
-        -- Authoritative in-game sprint state (covers keybinds, sprint disabling,
-        -- exhaustion penalty and abilities handled by the game module)
-        local gameSprinting = liveSprinting.IsSprinting == true
-        isSprinting = gameSprinting and isMoving
-        sprintInputActive = gameSprinting
-        return
-    end
-
     sprintInputActive = holdingShift and canAcceptSprintInput()
-    if isAbilityBlocking then
-        isSprinting = false
-        return
-    end
-    if not speedMultipliers or not speedMultipliers.Parent then
-        if not initSpeedMultipliers() then
-            isSprinting = false
-            return
-        end
-    end
-    if sprintingValue then
-        local currentValue = sprintingValue.Value
-        if holdingShift and currentValue > 1.05 and isMoving then
-            isSprinting = true
-        else
-            isSprinting = false
-        end
-    else
-        isSprinting = false
-    end
+    -- The game begins draining sprint immediately when Shift is accepted, not
+    -- after the SpeedMultipliers tween rises. Using input state keeps very short
+    -- rapid taps growing the delay exactly like the game (0.2s floor on drain).
+    isSprinting = sprintInputActive and isMoving
 end
 
 -- Killer range check
@@ -604,9 +548,16 @@ setupTrickAudioDetection()
 
 -- Main loop
 RunService.Heartbeat:Connect(function(dt)
+    local stepDt = pendingHeartbeatDt
+
     if not localCharacter or not localCharacter.Parent then
+        pendingHeartbeatDt = 0
         return
     end
+    if stepDt <= 0 then
+        return
+    end
+    dt = stepDt
 
     isExhausted = isExhaustedActive()
     if isExhausted then
@@ -655,10 +606,7 @@ RunService.Heartbeat:Connect(function(dt)
     --   not draining   -> clamp(delay - dt, 0, 2)
     --   shift release  -> 0.1, or clamp(delay + 0.1, 0, 2) if already above 0.1
     --   stamina empty  -> 2 second penalty
-    local liveSprinting = getLiveSprintingModule()
-    if liveSprinting and type(liveSprinting.timeUntilStaminaRecovers) == "number" then
-        timeUntilStaminaRecovers = math.clamp(liveSprinting.timeUntilStaminaRecovers, 0, SPRINT_DELAY_MAX)
-    elseif effectiveSprinting then
+    if effectiveSprinting then
         timeUntilStaminaRecovers = math.clamp(timeUntilStaminaRecovers + dt * SPRINT_DELAY_GROWTH, SPRINT_DELAY_MIN, SPRINT_DELAY_MAX)
     elseif timeUntilStaminaRecovers > 0 then
         timeUntilStaminaRecovers = math.clamp(timeUntilStaminaRecovers - dt, 0, SPRINT_DELAY_MAX)
@@ -711,6 +659,11 @@ RunService.Heartbeat:Connect(function(dt)
             end
         end
     end
+
+    -- Simulation completed for this step; consume only the dt we actually used.
+    -- If this callback was skipped/aborted before here, pendingHeartbeatDt keeps
+    -- accumulating and the next completed frame applies the lost time.
+    pendingHeartbeatDt -= stepDt
 
     -- Update labels
     local statusText = ""
@@ -766,6 +719,14 @@ RunService.Heartbeat:Connect(function(dt)
     KillerButton.BackgroundTransparency = currentMode == "Killer" and 0.1 or 0.3
 end)
 
+-- Registered after the main callback (newest Heartbeat connection dispatches
+-- first) so the frame delta is already accumulated before the main callback
+-- reads it. If the main callback is skipped or yields on a frame, its pending
+-- dt is not lost and is applied by the next completed frame.
+RunService.Heartbeat:Connect(function(dt)
+    pendingHeartbeatDt += dt
+end)
+
 -- Initial setup
 setMode("Survivor")
 task.wait(0.5)
@@ -777,4 +738,3 @@ if localCharacter then
     setupExhaustedUIListener()
     setupTrickAudioDetection()
 end
-getSprintingModule()
