@@ -534,6 +534,7 @@ originalFacingCheckState = true
 
 stunImmuneEnabled = false
 stunImmuneLoop = nil
+stunImmuneBillboards = {}
 
 inventoryEspEnabled = false
 inventoryEspBillboards = {}
@@ -2323,6 +2324,10 @@ function cleanupCharacterTimers(character)
     cleanupAbilityTimers(nosferatuActiveCooldownTimers, character)
     cleanupAbilityTimers(azureActiveCooldownTimers, character)
     cleanupAbilityTimers(stalkerActiveCooldownTimers, character)
+    if stunImmuneBillboards[character] then
+        pcall(function() stunImmuneBillboards[character]:Destroy() end)
+        stunImmuneBillboards[character] = nil
+    end
     if noobActiveCooldownTimers[character] then
         for _, data in pairs(noobActiveCooldownTimers[character]) do
             destroyNoobTimer(data)
@@ -3014,14 +3019,16 @@ local function createKillerCooldownDisplay(store, offsets, n, endTime, ability)
         store[n][ability] = nil
     end
     local hrp = n:FindFirstChild("HumanoidRootPart") or n:FindFirstChild("Head") or n:FindFirstChild("Torso")
-    if not hrp then return end
+    if not hrp or not PlayerGui then return end
     local oy = (offsets and offsets[ability]) or 3
     local bb = Instance.new("BillboardGui")
     bb.Name = "KillerCooldown_" .. ability
     bb.Size = UDim2.new(0, 140, 0, 25)
     bb.StudsOffset = Vector3.new(0, oy, 0)
     bb.AlwaysOnTop = true
-    bb.Parent = hrp
+    bb.LightInfluence = 0
+    bb.Adornee = hrp
+    bb.Parent = PlayerGui
     local tl = Instance.new("TextLabel")
     tl.Size = UDim2.new(1, 0, 1, 0)
     tl.BackgroundTransparency = 1
@@ -3041,6 +3048,8 @@ local function createKillerCooldownDisplay(store, offsets, n, endTime, ability)
             if store[n] then store[n][ability] = nil end
             return
         end
+        local curHrp = n:FindFirstChild("HumanoidRootPart") or n:FindFirstChild("Head") or n:FindFirstChild("Torso")
+        if curHrp and bb.Adornee ~= curHrp then bb.Adornee = curHrp end
         local rem = td.endTime - tick()
         if rem <= 0.1 then
             if conn then conn:Disconnect() end
@@ -4351,95 +4360,7 @@ end
 
 local function createStalkerCooldownDisplay(character, endTime, ability)
     if not character or isLocalPlayer(character) then return end
-    if not PlayerGui then return end
-
-    if stalkerActiveCooldownTimers[character] and stalkerActiveCooldownTimers[character][ability] then
-        local ex = stalkerActiveCooldownTimers[character][ability]
-        if ex.billboard then pcall(function() ex.billboard:Destroy() end) end
-        if ex.connection then ex.connection:Disconnect() end
-        stalkerActiveCooldownTimers[character][ability] = nil
-    end
-
-    local hrp = character:FindFirstChild("HumanoidRootPart")
-        or character:FindFirstChild("Head")
-        or character:FindFirstChild("Torso")
-    if not hrp then return end
-
-    local oy = STALKER_ABILITY_OFFSETS[ability] or 3
-
-    local bb = Instance.new("BillboardGui")
-    bb.Name = "StalkerCooldown_" .. ability
-    bb.Size = UDim2.new(0, 140, 0, 25)
-    bb.StudsOffset = Vector3.new(0, oy, 0)
-    bb.AlwaysOnTop = true
-    bb.LightInfluence = 0
-    bb.Adornee = hrp
-    bb.Parent = PlayerGui
-
-    local tl = Instance.new("TextLabel")
-    tl.Size = UDim2.new(1, 0, 1, 0)
-    tl.BackgroundTransparency = 1
-    tl.Text = ability .. ": " .. formatCooldownTime(endTime - tick())
-    tl.TextStrokeTransparency = 0
-    tl.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
-    tl.TextScaled = true
-    tl.Font = Enum.Font.GothamBold
-    tl.TextColor3 = Color3.fromRGB(255, 255, 255)
-    tl.Parent = bb
-
-    if not stalkerActiveCooldownTimers[character] then
-        stalkerActiveCooldownTimers[character] = {}
-    end
-
-    local td = {
-        endTime = endTime,
-        billboard = bb,
-        textLabel = tl,
-        abilityName = ability,
-        connection = nil,
-    }
-
-    local conn
-    conn = RunService.Heartbeat:Connect(function()
-        pcall(function()
-            if not character or not character.Parent then
-                if conn then conn:Disconnect() end
-                if bb then pcall(function() bb:Destroy() end) end
-                if stalkerActiveCooldownTimers[character] then
-                    stalkerActiveCooldownTimers[character][ability] = nil
-                end
-                return
-            end
-
-            local curHrp = character:FindFirstChild("HumanoidRootPart")
-                or character:FindFirstChild("Head")
-                or character:FindFirstChild("Torso")
-            if curHrp and bb.Adornee ~= curHrp then
-                bb.Adornee = curHrp
-            end
-
-            local rem = td.endTime - tick()
-            if rem <= 0.1 then
-                if conn then conn:Disconnect() end
-                if bb then pcall(function() bb:Destroy() end) end
-                if stalkerActiveCooldownTimers[character] then
-                    stalkerActiveCooldownTimers[character][ability] = nil
-                end
-            else
-                tl.Text = ability .. ": " .. formatCooldownTime(rem)
-                if rem < 5 then
-                    tl.TextColor3 = Color3.fromRGB(255, 0, 0)
-                elseif rem < 10 then
-                    tl.TextColor3 = Color3.fromRGB(255, 165, 0)
-                else
-                    tl.TextColor3 = Color3.fromRGB(255, 255, 255)
-                end
-            end
-        end)
-    end)
-
-    td.connection = conn
-    stalkerActiveCooldownTimers[character][ability] = td
+    createKillerCooldownDisplay(stalkerActiveCooldownTimers, STALKER_ABILITY_OFFSETS, character, endTime, ability)
 end
 
 local function listenForStalkerAbilities(character)
@@ -5786,6 +5707,13 @@ function updateDetectionRangeVisuals()
 end
 
 -- ===== STUN IMMUNE =====
+function clearStunImmuneIndicators()
+    for k, bb in pairs(stunImmuneBillboards) do
+        if bb then pcall(function() bb:Destroy() end) end
+        stunImmuneBillboards[k] = nil
+    end
+end
+
 function updateStunImmuneIndicator(killer)
     local hrp = killer:FindFirstChild("HumanoidRootPart")
     if not hrp then return end
@@ -5819,15 +5747,18 @@ function updateStunImmuneIndicator(killer)
             end
         end
     end
-    local ex = hrp:FindFirstChild("StunImmuneBillboard")
+    local ex = stunImmuneBillboards[killer]
+    if ex and not ex.Parent then ex = nil; stunImmuneBillboards[killer] = nil end
     if isImmune then
-        if not ex then
+        if not ex and PlayerGui then
             local bb = Instance.new("BillboardGui")
             bb.Name = "StunImmuneBillboard"
             bb.Size = UDim2.new(0,120,0,30)
             bb.StudsOffset = Vector3.new(0,-5,0)
             bb.AlwaysOnTop = true
-            bb.Parent = hrp
+            bb.LightInfluence = 0
+            bb.Adornee = hrp
+            bb.Parent = PlayerGui
             local tl = Instance.new("TextLabel")
             tl.Size = UDim2.new(1,0,1,0)
             tl.BackgroundTransparency = 1
@@ -5838,9 +5769,13 @@ function updateStunImmuneIndicator(killer)
             tl.TextScaled = true
             tl.Font = Enum.Font.GothamBold
             tl.Parent = bb
+            stunImmuneBillboards[killer] = bb
+        elseif ex then
+            ex.Adornee = hrp
         end
     else
-        if ex then ex:Destroy() end
+        if ex then pcall(function() ex:Destroy() end) end
+        stunImmuneBillboards[killer] = nil
     end
 end
 
@@ -5880,11 +5815,9 @@ function setupStunImmuneListeners()
         end
     end)
     KillersFolder.ChildRemoved:Connect(function(k)
-        local hrp = k:FindFirstChild("HumanoidRootPart")
-        if hrp then
-            local bb = hrp:FindFirstChild("StunImmuneBillboard")
-            if bb then bb:Destroy() end
-        end
+        local bb = stunImmuneBillboards[k]
+        if bb then pcall(function() bb:Destroy() end) end
+        stunImmuneBillboards[k] = nil
     end)
 end
 
@@ -6490,7 +6423,7 @@ FOVModeToggle = AimbotBox:AddToggle("FOVModeToggle", { Text = "FOV Mode (ON) / N
 AimbotBox:AddSlider("AimbotFOV", { Text = "Field of View Size", Min = 30, Max = 360, Rounding = 0, Suffix = "degrees", Default = 90, Callback = function(Value) aimbotFOV = Value; if aimbotEnabled and aimbotUseFOV then createFOVCircle() end end })
 
 local VisualsBox = VisualsTab:AddGroupbox({ Side = "Left", Name = "Visuals", IconName = "eye" })
-VisualsBox:AddToggle("StunImmuneToggle", { Text = "Show Stun Immune Indicator", Default = false, Callback = function(Value) stunImmuneEnabled = Value; if Value then if KillersFolder then for _, k in ipairs(KillersFolder:GetChildren()) do local hrp = k:FindFirstChild("HumanoidRootPart") if hrp then local bb = hrp:FindFirstChild("StunImmuneBillboard") if bb then bb:Destroy() end end end end; startStunImmuneLoop(); setupStunImmuneListeners(); SendNotif("Stun Immune", "Enabled", 2) else if stunImmuneLoop then task.cancel(stunImmuneLoop); stunImmuneLoop = nil end; if KillersFolder then for _, k in ipairs(KillersFolder:GetChildren()) do local hrp = k:FindFirstChild("HumanoidRootPart") if hrp then local bb = hrp:FindFirstChild("StunImmuneBillboard") if bb then bb:Destroy() end end end end; SendNotif("Stun Immune", "Disabled", 1) end end })
+VisualsBox:AddToggle("StunImmuneToggle", { Text = "Show Stun Immune Indicator", Default = false, Callback = function(Value) stunImmuneEnabled = Value; clearStunImmuneIndicators(); if Value then startStunImmuneLoop(); setupStunImmuneListeners(); scanAllKillersForStunImmune(); SendNotif("Stun Immune", "Enabled", 2) else if stunImmuneLoop then task.cancel(stunImmuneLoop); stunImmuneLoop = nil end; SendNotif("Stun Immune", "Disabled", 1) end end })
 
 VisualsBox:AddToggle("KillerM1WarningToggle", {
     Text = "Killer M1 Warning",
