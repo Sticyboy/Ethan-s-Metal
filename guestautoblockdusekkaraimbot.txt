@@ -391,16 +391,38 @@ NOOB_GHOSTBURGER_COOLDOWN = 40
 NOOB_SLATESKIN_ACTIVE_DURATION = 6
 
 NOOB_BLOXYCOLA_ANIMATIONS = {
-    "124033675853489", "113001790502202", "96771054624545", "83292623942655"
+    "124033675853489", -- Drinking1 (base)
+    "113001790502202"  -- Drinking1 (MinigameNoob)
 }
 NOOB_SLATESKIN_ANIMATIONS = {
-    "96771054624545", "83292623942655", "124033675853489", "113001790502202"
+    "96771054624545",  -- Drinking2 (base)
+    "83292623942655",  -- Drinking2 (MinigameNoob)
+    "124033675853489"  -- Drinking2 (BoomerFormulaNoob; shares Bloxy drinking animation)
 }
-NOOB_GHOSTBURGER_ANIMATIONS = { "121781457295101", "96457051803733", "99628926500394", "135658787753253" }
+NOOB_GHOSTBURGER_ANIMATIONS = {
+    "121781457295101", -- Eating (base)
+    "96457051803733",  -- Eating (FUDZNoob)
+    "99628926500394",  -- Eating (GASA4PlayerNoob, JardNoob, NoobyNoob)
+    "135658787753253"  -- Eating (MinigameNoob)
+}
 
 -- Slateskin sound IDs (source of truth for active/ended state)
-SLATESKIN_START_SOUND = "83151166587315" -- looping, plays on activation
-SLATESKIN_END_SOUND   = "75649380602073" -- one-shot, plays on cancel or timeout
+SLATESKIN_START_SOUND = "83151166587315" -- SlateskinActiveLoop (base), loops on activation
+SLATESKIN_END_SOUND   = "75649380602073" -- SlateskinEnd (base), one-shot on cancel/timeout
+SLATESKIN_START_SOUNDS = {
+    ["83151166587315"] = true, -- SlateskinActiveLoop (base)
+    ["95328892929330"] = true  -- SlateskinActiveLoop (FrostbiteNoob)
+}
+SLATESKIN_END_SOUNDS = {
+    ["75649380602073"] = true,  -- SlateskinEnd (base)
+    ["129946597380815"] = true, -- SlateskinEnd (FrostbiteNoob)
+    ["122442733297391"] = true  -- SlateskinEnd (SugarPawNoob)
+}
+NOOB_SLATESKIN_WINDUP_SOUNDS = {
+    ["138546408169272"] = true, ["108460419648806"] = true, ["99561387151942"] = true, -- base
+    ["92682035849320"] = true, -- FrostbiteNoob
+    ["108403231446711"] = true -- SugarPawNoob
+}
 
 SLASHER_ABILITY_OFFSETS = { ["Behead"] = 3, ["Gashing Wound"] = 5, ["Raging Pace"] = 7 }
 ONEX_ABILITY_OFFSETS = { ["Mass Infection"] = 3, ["Entanglement"] = 5 }
@@ -413,16 +435,18 @@ NOSFERATU_ABILITY_OFFSETS = { ["Bloodhook"] = 3, ["Cataclysm"] = 5, ["Hunter's F
 -- Stalker cooldown tracker
 STALKER_ABILITY_OFFSETS = { ["Mutilation"] = 3, ["Telekinesis"] = 5, ["WallGrab"] = 7, ["Nightfall"] = 9 }
 STALKER_MUTILATION_ANIMS = {
-    ["101230719357587"] = true, ["122823619449736"] = true, ["70860577375223"] = true, ["114536698524812"] = true
+    ["122823619449736"] = true, -- MutilationWindup (base)
+    ["90839125145811"] = true  -- MutilationWindup (Milestone75/100Stalker)
 }
 STALKER_WALLGRAB_ANIMS = {
-    ["100645572561163"] = true, ["131160158898794"] = true, ["84489559656698"] = true, ["77954706985003"] = true,
-    ["82221118721658"] = true, ["97747248903545"] = true, ["83914763779754"] = true, ["135271828548843"] = true,
-    ["87581677590111"] = true, ["112116640520634"] = true, ["93189453093621"] = true, ["116215454564108"] = true,
-    ["73575561874824"] = true, ["86668947684286"] = true
+    ["97747248903545"] = true, -- WallLanded (base)
+    ["77888905413741"] = true  -- WallLanded (Milestone75/100Stalker)
 }
 STALKER_NIGHTFALL_ANIMS = {
-    ["81822396264633"] = true, ["102891508571573"] = true
+    ["102891508571573"] = true, -- NightfallScream (base)
+    ["121204974278696"] = true, -- NightfallScream (Milestone75/100Stalker)
+    ["73137669"] = true,        -- NightfallScream (RebornStalker)
+    ["124172145188811"] = true  -- NightfallScream (TheHeroOfBanLandStalker)
 }
 STALKER_MUTILATION_COOLDOWN = 15
 STALKER_WALLGRAB_COOLDOWN = 25
@@ -610,6 +634,7 @@ noobActiveCooldownTimers = {}
 -- Per-noob Slateskin state: noobSlateskinState[noobModel] = { active = bool, sound = Sound? }
 noobSlateskinState = {}
 noobLastTriggerTime = {}
+noobLastSlateskinWindup = {}
 noobSlateskinConnection = nil
 noobUpdateConnection = nil
 NOOB_ANTI_SPAM_TIME = 2
@@ -5134,15 +5159,20 @@ local function watchNoobSlateskinSounds(noob)
     noob:SetAttribute("SlateskinSoundWatcher", true)
 
     -- Initial scan: if we joined mid-Slateskin, the loop is already playing.
-    local existingLoop = findNoobSlateskinSound(noob, SLATESKIN_START_SOUND)
-    if existingLoop and existingLoop.IsPlaying then
-        startSlateskinActive(noob)
+    for startSoundId in pairs(SLATESKIN_START_SOUNDS) do
+        local existingLoop = findNoobSlateskinSound(noob, startSoundId)
+        if existingLoop and existingLoop.IsPlaying then
+            startSlateskinActive(noob)
+            break
+        end
     end
 
     noob.DescendantAdded:Connect(function(inst)
         if not inst:IsA("Sound") then return end
         local id = extractNumericSoundId(inst)
-        if id == SLATESKIN_START_SOUND then
+        if NOOB_SLATESKIN_WINDUP_SOUNDS[id] then
+            noobLastSlateskinWindup[noob] = tick()
+        elseif SLATESKIN_START_SOUNDS[id] then
             startSlateskinActive(noob)
 
             -- Fallback: if the loop's IsPlaying flips to false without an end
@@ -5155,7 +5185,7 @@ local function watchNoobSlateskinSounds(noob)
                 end
                 if conn and not inst.Parent then conn:Disconnect() end
             end)
-        elseif id == SLATESKIN_END_SOUND then
+        elseif SLATESKIN_END_SOUNDS[id] then
             endSlateskinActive(noob)
         end
     end)
@@ -5163,6 +5193,7 @@ local function watchNoobSlateskinSounds(noob)
     noob.AncestryChanged:Connect(function()
         if not noob.Parent then
             noobSlateskinState[noob] = nil
+            noobLastSlateskinWindup[noob] = nil
         end
     end)
 end
@@ -5187,14 +5218,36 @@ function listenForNoobAbilities(noob)
             local id = extractNumericAnimationId(track.Animation.AnimationId)
             if not id then return end
             local now = tick()
+            local isBloxyAnim = false
             for _, i in ipairs(NOOB_BLOXYCOLA_ANIMATIONS) do
-                if id == i then
-                    if debouncePass(noobLastTriggerTime, noob, "BloxyCola", NOOB_ANTI_SPAM_TIME) then
-                        createNoobCooldownDisplay(noob, now + NOOB_BLOXYCOLA_COOLDOWN, "Bloxy Cola")
-                    end
-                    return
-                end
+                if id == i then isBloxyAnim = true; break end
             end
+            local isSlateskinAnim = false
+            for _, i in ipairs(NOOB_SLATESKIN_ANIMATIONS) do
+                if id == i then isSlateskinAnim = true; break end
+            end
+            if isBloxyAnim and isSlateskinAnim then
+                -- BoomerFormulaNoob shares one Drinking ID for Bloxy Cola and
+                -- Slateskin. Check briefly for the Slateskin windup sound before
+                -- attributing the shared animation to Bloxy Cola.
+                task.delay(0.25, function()
+                    if not cooldownTrackerEnabled then return end
+                    local t = tick()
+                    local lastSlate = noobLastSlateskinWindup[noob] or 0
+                    if lastSlate > 0 and t - lastSlate <= 0.6 then return end
+                    if debouncePass(noobLastTriggerTime, noob, "BloxyCola", NOOB_ANTI_SPAM_TIME) then
+                        createNoobCooldownDisplay(noob, t + NOOB_BLOXYCOLA_COOLDOWN, "Bloxy Cola")
+                    end
+                end)
+                return
+            end
+            if isBloxyAnim then
+                if debouncePass(noobLastTriggerTime, noob, "BloxyCola", NOOB_ANTI_SPAM_TIME) then
+                    createNoobCooldownDisplay(noob, now + NOOB_BLOXYCOLA_COOLDOWN, "Bloxy Cola")
+                end
+                return
+            end
+            if isSlateskinAnim then return end
             for _, i in ipairs(NOOB_GHOSTBURGER_ANIMATIONS) do
                 if id == i then
                     if debouncePass(noobLastTriggerTime, noob, "Ghostburger", NOOB_ANTI_SPAM_TIME) then
@@ -5249,6 +5302,7 @@ function stopNoobTracking()
     end
     noobActiveCooldownTimers = {}
     noobSlateskinState = {}
+    noobLastSlateskinWindup = {}
 end
 
 -- ===== AUTO AZURE PUZZLE =====
