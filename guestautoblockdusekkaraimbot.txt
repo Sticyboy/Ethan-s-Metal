@@ -764,11 +764,19 @@ local ABILITY_ID_ALIASES = {
     sword = "slash",
     pizzathrow = "pizzathrow",
     pizza = "pizzathrow",
+    throwpizza = "pizzathrow",
     oneshot = "oneshot",
     gun = "oneshot",
     hatchet = "hatchet",
+    axe = "hatchet",
     punch = "punch",
     fist = "punch",
+    ragingpace = "ragingpace",
+    bloodhunt = "bloodhunt",
+    ["404error"] = "404error",
+    clone = "clone",
+    block = "block",
+    charge = "charge",
 }
 
 local function normalizeAbilityName(name)
@@ -812,6 +820,42 @@ local function findAbilityButton(abilityId)
     return nil
 end
 
+local AIMBOT_ABILITY_IDS = {
+    corruptenergy = true,
+    sacrificialdagger = true,
+    mutilation = true,
+    telekinesis = true,
+    voidrush = true,
+    bloodhook = true,
+    demonicpursuit = true,
+    infernalcry = true,
+    burrowing = true,
+    unearthing = true,
+    blooming = true,
+    massinfection = true,
+    entanglement = true,
+    behead = true,
+    gashingwound = true,
+    walkspeedoverride = true,
+    slash = true,
+    pizzathrow = true,
+    oneshot = true,
+    hatchet = true,
+    punch = true,
+}
+
+local function hasAimbotAbilityEquipped()
+    local ac = getAbilityContainer()
+    if not ac then return false end
+    for _, b in ipairs(ac:GetChildren()) do
+        if b:IsA("GuiButton") then
+            local id = getAbilityButtonInfo(b)
+            if id and AIMBOT_ABILITY_IDS[id] then return true end
+        end
+    end
+    return false
+end
+
 local function getKeyCodeFromKeybindText(text)
     if type(text) ~= "string" then return nil end
     text = text:match("([^%+]+)$") or text
@@ -847,23 +891,6 @@ local function getAbilityButtonForInput(input)
         end
     end
     return nil
-end
-
-local ACTION_ABILITY_BY_CHARACTER = {
-    ["Sixer"] = "bloodhunt",
-    ["Slasher"] = "ragingpace",
-    ["JohnDoe"] = "404error",
-    ["1x1x1x1"] = "massinfection",
-    ["Guest1337"] = "punch",
-    ["Stalker"] = "telekinesis",
-    ["Noli"] = "voidrush",
-    ["Nosferatu"] = "bloodhook",
-}
-
-local function pressActionAbility()
-    local _, charName = getMyCharacterInfo()
-    local abilityId = charName and ACTION_ABILITY_BY_CHARACTER[charName]
-    return abilityId and pressAbilityButton(abilityId) or false
 end
 
 local function ensureIndicatorGui()
@@ -920,7 +947,39 @@ local function addIndicatorLabel(text, color, order)
     return label
 end
 
+local lastImprisonmentControlAvailable = nil
+local function setImprisonmentControlsVisible(visible)
+    local roots = {}
+    if PlayerGui then table.insert(roots, PlayerGui) end
+    if type(gethui) == "function" then
+        local ok, gui = pcall(gethui)
+        if ok and gui then table.insert(roots, gui) end
+    end
+    for _, root in ipairs(roots) do
+        local obs = root:FindFirstChild("Obsidian")
+        if obs then
+            local stack = { obs }
+            while #stack > 0 do
+                local inst = table.remove(stack)
+                for _, child in ipairs(inst:GetChildren()) do table.insert(stack, child) end
+                if inst:IsA("TextLabel") and (inst.Text == "John Doe Imprisonment Mode" or string.find(inst.Text, "John Doe Imprisonment Mode Keybind", 1, true)) then
+                    local row = inst.Parent
+                    if row and row:IsA("GuiObject") then row.Visible = visible end
+                end
+            end
+        end
+    end
+end
+
+local function refreshImprisonmentControlVisibility()
+    local available = findAbilityButton("corruptenergy") ~= nil
+    if lastImprisonmentControlAvailable == available then return end
+    lastImprisonmentControlAvailable = available
+    setImprisonmentControlsVisible(available)
+end
+
 function refreshIndicators()
+    refreshImprisonmentControlVisibility()
     if not indicatorsEnabled then
         if indicatorGui then indicatorGui.Enabled = false end
         return
@@ -933,17 +992,12 @@ function refreshIndicators()
     local team, charName = getMyCharacterInfo()
     if not team or not charName then return end
 
-    local showAimbot = false
-    if team == "Killer" and INDICATOR_AIMBOT_CHARS.Killers[charName] then
-        showAimbot = true
-    elseif team == "Survivor" and INDICATOR_AIMBOT_CHARS.Survivors[charName] then
-        showAimbot = true
-    end
+    local showAimbot = hasAimbotAbilityEquipped()
 
     if showAimbot then
         addIndicatorLabel("Aimbot: " .. (aimbotEnabled and "True" or "False"),
             aimbotEnabled and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0), 1)
-        if team == "Killer" and charName == "JohnDoe" then
+        if findAbilityButton("corruptenergy") then
             addIndicatorLabel("Imprisonment: " .. (johnDoeImprisonmentMode and "True" or "False"),
                 johnDoeImprisonmentMode and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0), 2)
         end
@@ -954,12 +1008,12 @@ function refreshIndicators()
             nosferatuSilentAimEnabled and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0), 2)
     end
 
-    if team == "Survivor" and charName == "Guest1337" then
+    if findAbilityButton("block") or findAbilityButton("charge") then
         addIndicatorLabel("Auto Block: " .. (autoBlockForGuest and "True" or "False"),
             autoBlockForGuest and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0), 2)
     end
 
-    if team == "Survivor" and (charName == "007n7" or charName == "7n7") then
+    if findAbilityButton("clone") then
         addIndicatorLabel("Auto Clone: " .. (autoCloneFor7n7 and "True" or "False"),
             autoCloneFor7n7 and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0), 2)
     end
@@ -1577,8 +1631,8 @@ function checkForAttackSounds()
     local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
     if not myRoot then return end
     if not KillersFolder then return end
-    local isG = amIGuest1337()
-    if not isG then return end
+    refreshUIRefs()
+    if not (cachedBlockBtn or cachedChargeBtn) then return end
     for _, killer in ipairs(KillersFolder:GetChildren()) do
         local u = killer:GetAttribute("Username")
         if not (u and u == lp.Name) then
@@ -1689,8 +1743,8 @@ function checkForCloneTrigger()
     local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
     if not myRoot then return end
     if not KillersFolder then return end
-    local is7 = amI7n7()
-    if not is7 then return end
+    refreshUIRefs()
+    if not cachedCloneBtn then return end
     for _, killer in ipairs(KillersFolder:GetChildren()) do
         local u = killer:GetAttribute("Username")
         if not (u and u == lp.Name) then
@@ -1731,9 +1785,13 @@ function checkForCloneTrigger()
 end
 
 function checkSixerBloodHuntParry()
-    local isSix = amISixer()
-    if not isSix then return end
     if not bloodHuntAutoParry then return end
+    local team = getMyCharacterInfo()
+    if team ~= "Killer" then return end
+    if not findAbilityButton("bloodhunt") then return end
+    local function pressActionAbility()
+        return pressAbilityButton("bloodhunt")
+    end
     local now = tick()
     if now - lastSpecialAbilityTime < SPECIAL_ABILITY_COOLDOWN then return end
     local myChar = lp.Character
@@ -1768,7 +1826,7 @@ function checkSixerBloodHuntParry()
                                 if blockdelay > 0 then task.wait(blockdelay) end
                                 pressActionAbility()
                                 lastSpecialAbilityTime = now
-                                SendNotif("Sixer", "Blood Hunt used on Guest1337", 1)
+                                SendNotif("Blood Hunt", "Blood Hunt used on Guest1337", 1)
                                 return
                             end
                         end
@@ -1788,7 +1846,7 @@ function checkSixerBloodHuntParry()
                             if blockdelay > 0 then task.wait(blockdelay) end
                             pressActionAbility()
                             lastSpecialAbilityTime = now
-                            SendNotif("Sixer", "Blood Hunt used on Shedletsky", 1)
+                            SendNotif("Blood Hunt", "Blood Hunt used on Shedletsky", 1)
                             return
                         end
                     end
@@ -1807,7 +1865,7 @@ function checkSixerBloodHuntParry()
                             if blockdelay > 0 then task.wait(blockdelay) end
                             pressActionAbility()
                             lastSpecialAbilityTime = now
-                            SendNotif("Sixer", "Blood Hunt used on TwoTime", 1)
+                            SendNotif("Blood Hunt", "Blood Hunt used on TwoTime", 1)
                             return
                         end
                     end
@@ -1826,7 +1884,7 @@ function checkSixerBloodHuntParry()
                             if blockdelay > 0 then task.wait(blockdelay) end
                             pressActionAbility()
                             lastSpecialAbilityTime = now
-                            SendNotif("Sixer", "Blood Hunt used on Chance ability", 1)
+                            SendNotif("Blood Hunt", "Blood Hunt used on Chance ability", 1)
                             return
                         end
                     end
@@ -1841,7 +1899,7 @@ function checkSixerBloodHuntParry()
                                 if blockdelay > 0 then task.wait(blockdelay) end
                                 pressActionAbility()
                                 lastSpecialAbilityTime = now
-                                SendNotif("Sixer", "Blood Hunt used on Chance animation", 1)
+                                SendNotif("Blood Hunt", "Blood Hunt used on Chance animation", 1)
                                 return
                             end
                         end
@@ -1861,7 +1919,7 @@ function checkSixerBloodHuntParry()
                             if blockdelay > 0 then task.wait(blockdelay) end
                             pressActionAbility()
                             lastSpecialAbilityTime = now
-                            SendNotif("Sixer", "Blood Hunt used on Jane Doe", 1)
+                            SendNotif("Blood Hunt", "Blood Hunt used on Jane Doe", 1)
                             return
                         end
                     end
@@ -1872,17 +1930,21 @@ function checkSixerBloodHuntParry()
 end
 
 function checkSpecialKillerActions()
-    local isSlasher = amISlasher()
-    local isJohnDoe = amIJohnDoe()
-    local is1x = amI1x1x1x1()
-    if not (isSlasher or isJohnDoe or is1x) then return false end
+    local team = getMyCharacterInfo()
+    if team ~= "Killer" then return false end
+    local hasRagingPace = findAbilityButton("ragingpace") ~= nil
+    local has404Error = findAbilityButton("404error") ~= nil
+    local hasMassInfection = findAbilityButton("massinfection") ~= nil
+    if not (hasRagingPace or has404Error or hasMassInfection) then return false end
+    local pressActionAbility
     local now = tick()
     if now - lastSpecialAbilityTime < SPECIAL_ABILITY_COOLDOWN then return false end
     local myChar = lp.Character
     if not myChar then return false end
     local myRoot = myChar:FindFirstChild("HumanoidRootPart")
     if not myRoot then return false end
-    if isSlasher and ragingPaceAutoPunish then
+    if hasRagingPace and ragingPaceAutoPunish then
+        pressActionAbility = function() return pressAbilityButton("ragingpace") end
         for _, g in ipairs(getAllCharactersByName("Guest1337")) do
             if not isLocalPlayer(g) then
                 local hrp = g:FindFirstChild("HumanoidRootPart")
@@ -1897,7 +1959,7 @@ function checkSpecialKillerActions()
                                     if blockdelay > 0 then task.wait(blockdelay) end
                                     pressActionAbility()
                                     lastSpecialAbilityTime = now
-                                    SendNotif("Slasher", "Raging Pace used on Guest1337", 1)
+                                    SendNotif("Raging Pace", "Raging Pace used on Guest1337", 1)
                                     return true
                                 end
                             end
@@ -1907,7 +1969,7 @@ function checkSpecialKillerActions()
             end
         end
     end
-    if is1x and onexOnexOnexOneAutoPunish then
+    if hasMassInfection and onexOnexOnexOneAutoPunish then
         for _, g in ipairs(getAllCharactersByName("Guest1337")) do
             if not isLocalPlayer(g) then
                 local hrp = g:FindFirstChild("HumanoidRootPart")
@@ -1932,7 +1994,8 @@ function checkSpecialKillerActions()
             end
         end
     end
-    if isSlasher and ragingPaceAutoParry then
+    if hasRagingPace and ragingPaceAutoParry then
+        pressActionAbility = function() return pressAbilityButton("ragingpace") end
         for _, g in ipairs(getAllCharactersByName("Guest1337")) do
             if not isLocalPlayer(g) then
                 local hrp = g:FindFirstChild("HumanoidRootPart")
@@ -1947,7 +2010,7 @@ function checkSpecialKillerActions()
                                     if blockdelay > 0 then task.wait(blockdelay) end
                                     pressActionAbility()
                                     lastSpecialAbilityTime = now
-                                    SendNotif("Slasher", "Raging Pace used on Guest1337 (punch)", 1)
+                                    SendNotif("Raging Pace", "Raging Pace used on Guest1337 (punch)", 1)
                                     return true
                                 end
                             end
@@ -1967,7 +2030,7 @@ function checkSpecialKillerActions()
                                 if blockdelay > 0 then task.wait(blockdelay) end
                                 pressActionAbility()
                                 lastSpecialAbilityTime = now
-                                SendNotif("Slasher", "Raging Pace used on Shedletsky", 1)
+                                SendNotif("Raging Pace", "Raging Pace used on Shedletsky", 1)
                                 return true
                             end
                         end
@@ -1986,7 +2049,7 @@ function checkSpecialKillerActions()
                                 if blockdelay > 0 then task.wait(blockdelay) end
                                 pressActionAbility()
                                 lastSpecialAbilityTime = now
-                                SendNotif("Slasher", "Raging Pace used on TwoTime", 1)
+                                SendNotif("Raging Pace", "Raging Pace used on TwoTime", 1)
                                 return true
                             end
                         end
@@ -2005,7 +2068,7 @@ function checkSpecialKillerActions()
                                 if blockdelay > 0 then task.wait(blockdelay) end
                                 pressActionAbility()
                                 lastSpecialAbilityTime = now
-                                SendNotif("Slasher", "Raging Pace used on Chance ability", 1)
+                                SendNotif("Raging Pace", "Raging Pace used on Chance ability", 1)
                                 return true
                             end
                         end
@@ -2020,7 +2083,7 @@ function checkSpecialKillerActions()
                                     if blockdelay > 0 then task.wait(blockdelay) end
                                     pressActionAbility()
                                     lastSpecialAbilityTime = now
-                                    SendNotif("Slasher", "Raging Pace used on Chance animation", 1)
+                                    SendNotif("Raging Pace", "Raging Pace used on Chance animation", 1)
                                     return true
                                 end
                             end
@@ -2040,7 +2103,7 @@ function checkSpecialKillerActions()
                                 if blockdelay > 0 then task.wait(blockdelay) end
                                 pressActionAbility()
                                 lastSpecialAbilityTime = now
-                                SendNotif("Slasher", "Raging Pace used on Jane Doe", 1)
+                                SendNotif("Raging Pace", "Raging Pace used on Jane Doe", 1)
                                 return true
                             end
                         end
@@ -2049,7 +2112,8 @@ function checkSpecialKillerActions()
             end
         end
     end
-    if isJohnDoe and error404AutoParry then
+    if has404Error and error404AutoParry then
+        pressActionAbility = function() return pressAbilityButton("404error") end
         for _, s in ipairs(getAllCharactersByName("Shedletsky")) do
             if not isLocalPlayer(s) then
                 local hrp = s:FindFirstChild("HumanoidRootPart")
@@ -2061,7 +2125,7 @@ function checkSpecialKillerActions()
                                 if blockdelay > 0 then task.wait(blockdelay) end
                                 pressActionAbility()
                                 lastSpecialAbilityTime = now
-                                SendNotif("JohnDoe", "404 Error used on Shedletsky", 1)
+                                SendNotif("Error 404", "404 Error used on Shedletsky", 1)
                                 return true
                             end
                         end
@@ -2080,7 +2144,7 @@ function checkSpecialKillerActions()
                                 if blockdelay > 0 then task.wait(blockdelay) end
                                 pressActionAbility()
                                 lastSpecialAbilityTime = now
-                                SendNotif("JohnDoe", "404 Error used on TwoTime", 1)
+                                SendNotif("Error 404", "404 Error used on TwoTime", 1)
                                 return true
                             end
                         end
@@ -2099,7 +2163,7 @@ function checkSpecialKillerActions()
                                 if blockdelay > 0 then task.wait(blockdelay) end
                                 pressActionAbility()
                                 lastSpecialAbilityTime = now
-                                SendNotif("JohnDoe", "404 Error used on Chance ability", 1)
+                                SendNotif("Error 404", "404 Error used on Chance ability", 1)
                                 return true
                             end
                         end
@@ -2118,7 +2182,7 @@ function checkSpecialKillerActions()
                                 if blockdelay > 0 then task.wait(blockdelay) end
                                 pressActionAbility()
                                 lastSpecialAbilityTime = now
-                                SendNotif("JohnDoe", "404 Error used on Jane Doe", 1)
+                                SendNotif("Error 404", "404 Error used on Jane Doe", 1)
                                 return true
                             end
                         end
@@ -2132,49 +2196,19 @@ end
 
 function checkSpecialKillerStatus()
     local character = lp.Character
-    if not character then
-        if isPlayingAsSpecialKiller then
-            isPlayingAsSpecialKiller = false
-            currentKillerType = nil
-            facingCheckEnabled = originalFacingCheckState
+    local team = getMyCharacterInfo()
+    local hasSpecialAction = character ~= nil and team == "Killer"
+        and (findAbilityButton("ragingpace") ~= nil
+            or findAbilityButton("404error") ~= nil
+            or findAbilityButton("massinfection") ~= nil)
+    if hasSpecialAction then
+        if not isPlayingAsSpecialKiller or currentKillerType ~= "SpecialAbility" then
+            isPlayingAsSpecialKiller = true
+            currentKillerType = "SpecialAbility"
+            originalFacingCheckState = facingCheckEnabled
+            facingCheckEnabled = false
         end
-        return false
-    end
-    for _, s in ipairs(getAllCharactersByName("Slasher")) do
-        local u = s:GetAttribute("Username")
-        if u and u == lp.Name then
-            if not isPlayingAsSpecialKiller or currentKillerType ~= "Slasher" then
-                isPlayingAsSpecialKiller = true
-                currentKillerType = "Slasher"
-                originalFacingCheckState = facingCheckEnabled
-                facingCheckEnabled = false
-            end
-            return true
-        end
-    end
-    for _, j in ipairs(getAllCharactersByName("JohnDoe")) do
-        local u = j:GetAttribute("Username")
-        if u and u == lp.Name then
-            if not isPlayingAsSpecialKiller or currentKillerType ~= "JohnDoe" then
-                isPlayingAsSpecialKiller = true
-                currentKillerType = "JohnDoe"
-                originalFacingCheckState = facingCheckEnabled
-                facingCheckEnabled = false
-            end
-            return true
-        end
-    end
-    for _, o in ipairs(getAllCharactersByName("1x1x1x1")) do
-        local u = o:GetAttribute("Username")
-        if u and u == lp.Name then
-            if not isPlayingAsSpecialKiller or currentKillerType ~= "1x1x1x1" then
-                isPlayingAsSpecialKiller = true
-                currentKillerType = "1x1x1x1"
-                originalFacingCheckState = facingCheckEnabled
-                facingCheckEnabled = false
-            end
-            return true
-        end
+        return true
     end
     if isPlayingAsSpecialKiller then
         isPlayingAsSpecialKiller = false
@@ -6483,23 +6517,26 @@ GuestToggle = AutoBlockBox:AddToggle("GuestAutoBlockToggle", {
     Text = "1. Guest Auto Block (All killers) - Presses Q",
     Default = false,
     Callback = function(Value)
-        if amIGuest1337() then
-            autoBlockForGuest = Value
-            if Value then autoBlockEnabledTime = tick() end
-            SendNotif("Guest Auto Block", Value and "Enabled" or "Disabled", 1)
+        if Value and not (findAbilityButton("block") or findAbilityButton("charge")) then
+            autoBlockForGuest = false
+            if GuestToggle then GuestToggle:SetValue(false) end
+            SendNotif("Guest Auto Block", "Need Block or Charge ability", 1)
+            return
         end
+        autoBlockForGuest = Value
+        if Value then autoBlockEnabledTime = tick() end
+        SendNotif("Guest Auto Block", Value and "Enabled" or "Disabled", 1)
     end
 })
 
 GuestToggle:AddKeyPicker("GuestAutoBlockKey", {
     Text = "Guest Auto Block Keybind", Default = "T", Mode = "Toggle",
     Callback = function()
-        if amIGuest1337() then
-            local nv = not autoBlockForGuest
-            GuestToggle:SetValue(nv)
-            autoBlockForGuest = nv
-            SendNotif("Guest Auto Block", nv and "Enabled" or "Disabled", 1)
-        end
+        if not (findAbilityButton("block") or findAbilityButton("charge")) then return end
+        local nv = not autoBlockForGuest
+        GuestToggle:SetValue(nv)
+        autoBlockForGuest = nv
+        SendNotif("Guest Auto Block", nv and "Enabled" or "Disabled", 1)
     end
 })
 
@@ -6507,30 +6544,33 @@ SevenNToggle = AutoBlockBox:AddToggle("SevenNAutoCloneToggle", {
     Text = "2. 7n7 Auto Clone",
     Default = false,
     Callback = function(Value)
-        if amI7n7() then
-            autoCloneFor7n7 = Value
-            if Value then autoCloneEnabledTime = tick() end
-            SendNotif("7n7 Auto Clone", Value and "Enabled" or "Disabled", 1)
+        if Value and not findAbilityButton("clone") then
+            autoCloneFor7n7 = false
+            if SevenNToggle then SevenNToggle:SetValue(false) end
+            SendNotif("7n7 Auto Clone", "Need Clone ability", 1)
+            return
         end
+        autoCloneFor7n7 = Value
+        if Value then autoCloneEnabledTime = tick() end
+        SendNotif("7n7 Auto Clone", Value and "Enabled" or "Disabled", 1)
     end
 })
 
 SevenNToggle:AddKeyPicker("SevenNAutoCloneKey", {
     Text = "7n7 Auto Clone Keybind", Default = "Y", Mode = "Toggle",
     Callback = function()
-        if amI7n7() then
-            local nv = not autoCloneFor7n7
-            SevenNToggle:SetValue(nv)
-            autoCloneFor7n7 = nv
-            SendNotif("7n7 Auto Clone", nv and "Enabled" or "Disabled", 1)
-        end
+        if not findAbilityButton("clone") then return end
+        local nv = not autoCloneFor7n7
+        SevenNToggle:SetValue(nv)
+        autoCloneFor7n7 = nv
+        SendNotif("7n7 Auto Clone", nv and "Enabled" or "Disabled", 1)
     end
 })
 
-AutoBlockBox:AddToggle("RagingPaceAutoParry", { Text = "3. Raging Pace Auto Parry (Slasher) - Presses R", Default = false, Callback = function(Value) ragingPaceAutoParry = Value; SendNotif("Slasher", "Raging Pace Auto Parry " .. (Value and "Enabled" or "Disabled"), 1) end })
+AutoBlockBox:AddToggle("RagingPaceAutoParry", { Text = "3. Raging Pace Auto Parry (Slasher) - Presses R", Default = false, Callback = function(Value) ragingPaceAutoParry = Value; SendNotif("Raging Pace", "Raging Pace Auto Parry " .. (Value and "Enabled" or "Disabled"), 1) end })
 AutoBlockBox:AddToggle("Error404AutoParry", { Text = "4. Error 404 Auto Parry (JohnDoe) - Presses R", Default = false, Callback = function(Value) error404AutoParry = Value; SendNotif("JohnDoe", "Error 404 Auto Parry " .. (Value and "Enabled" or "Disabled"), 1) end })
-AutoBlockBox:AddToggle("BloodHuntAutoParry", { Text = "5. Blood Hunt Auto Parry (Sixer) - Presses R", Default = false, Callback = function(Value) bloodHuntAutoParry = Value; SendNotif("Sixer", "Blood Hunt Auto Parry " .. (Value and "Enabled" or "Disabled"), 1) end })
-AutoBlockBox:AddToggle("RagingPaceAutoPunish", { Text = "6. Raging Pace Auto Punish (Slasher) - Presses R", Default = false, Callback = function(Value) ragingPaceAutoPunish = Value; SendNotif("Slasher", "Raging Pace Auto Punish " .. (Value and "Enabled" or "Disabled"), 1) end })
+AutoBlockBox:AddToggle("BloodHuntAutoParry", { Text = "5. Blood Hunt Auto Parry (Sixer) - Presses R", Default = false, Callback = function(Value) bloodHuntAutoParry = Value; SendNotif("Blood Hunt", "Blood Hunt Auto Parry " .. (Value and "Enabled" or "Disabled"), 1) end })
+AutoBlockBox:AddToggle("RagingPaceAutoPunish", { Text = "6. Raging Pace Auto Punish (Slasher) - Presses R", Default = false, Callback = function(Value) ragingPaceAutoPunish = Value; SendNotif("Raging Pace", "Raging Pace Auto Punish " .. (Value and "Enabled" or "Disabled"), 1) end })
 AutoBlockBox:AddToggle("OnexOnexOnexOneAutoPunish", { Text = "7. Mass Infection Auto Punish (1x1x1x1) - Presses Q", Default = false, Callback = function(Value) onexOnexOnexOneAutoPunish = Value; SendNotif("1x1x1x1", "Mass Infection Auto Punish " .. (Value and "Enabled" or "Disabled"), 1) end })
 
 AutoBlockBox:AddSlider("BlockChance", { Text = "Block Chance", Min = 0, Max = 100, Rounding = 0, Suffix = "%", Default = 100, Callback = function(Value) blockChance = Value end })
@@ -6550,6 +6590,14 @@ JohnDoeImprisonmentToggle = TechBox:AddToggle("JohnDoeImprisonmentToggle", {
     Text = "John Doe Imprisonment Mode",
     Default = false,
     Callback = function(Value)
+        if not findAbilityButton("corruptenergy") then
+            johnDoeImprisonmentMode = false
+            if Value and JohnDoeImprisonmentToggle then JohnDoeImprisonmentToggle:SetValue(false) end
+            refreshImprisonmentControlVisibility()
+            refreshIndicators()
+            if Value then SendNotif("John Doe Imprisonment Mode", "Requires Corrupt Energy ability", 1) end
+            return
+        end
         johnDoeImprisonmentMode = Value
         refreshIndicators()
         SendNotif("John Doe Imprisonment Mode", Value and "Enabled" or "Disabled", Value and 2 or 1)
@@ -6561,7 +6609,7 @@ JohnDoeImprisonmentToggle:AddKeyPicker("JohnDoeImprisonmentKey", {
     Default = "Y",
     Mode = "Toggle",
     Callback = function()
-        if not amIJohnDoe() then return end
+        if not findAbilityButton("corruptenergy") then return end
         local ns = not johnDoeImprisonmentMode
         JohnDoeImprisonmentToggle:SetValue(ns)
         SendNotif("John Doe Imprisonment Mode", ns and "Enabled" or "Disabled", 1)
@@ -6841,10 +6889,13 @@ initCharacterListeners()
 task.spawn(setupInputHook)
 setupSilentAim()
 refreshUIRefs()
+refreshImprisonmentControlVisibility()
 ThemeManager:LoadDefault()
 SaveManager:LoadAutoloadConfig()
+refreshImprisonmentControlVisibility()
 
 RunService.Heartbeat:Connect(function()
+    pcall(refreshImprisonmentControlVisibility)
     if indicatorsEnabled then pcall(refreshIndicators) end
 end)
 
