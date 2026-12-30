@@ -1000,6 +1000,8 @@ function refreshIndicators()
         if findAbilityButton("corruptenergy") then
             addIndicatorLabel("Imprisonment: " .. (johnDoeImprisonmentMode and "True" or "False"),
                 johnDoeImprisonmentMode and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0), 2)
+            addIndicatorLabel("Multi-Hit: " .. (corruptEnergyMultiHitEnabled and "True" or "False"),
+                corruptEnergyMultiHitEnabled and Color3.fromRGB(0, 255, 0) or Color3.fromRGB(255, 0, 0), 3)
         end
     end
 
@@ -3000,6 +3002,7 @@ function startJohnDoeCorruptEnergy()
             aimbotActive = false
             aimbotCurrentTarget = nil
             johnDoePatternActive = false
+            setShiftLock(false, true)
         end
         local myChar = lp.Character
         local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
@@ -3007,42 +3010,104 @@ function startJohnDoeCorruptEnergy()
         local map = Workspace:FindFirstChild("Map")
         local ing = map and map:FindFirstChild("Ingame")
         if not ing then johnDoePatternActive = false return end
-        local targets = getValidTargets()
-        if #targets == 0 then johnDoePatternActive = false return end
-        local target = targets[1]
-        for _, t in ipairs(targets) do
-            if t.obj:GetAttribute("Username") == "duxxiitowerdefense" then target = t break end
-        end
-        local pred = getPredictedPosition(target.obj, aimbotPredictionMultiplier)
-        if not pred then pred = target.part and target.part.Position end
-        if not pred then johnDoePatternActive = false return end
-        aimbotActive = true
-        aimbotCurrentTarget = target.obj
-        createTargetSphere(target.obj, Color3.fromRGB(255, 0, 0), aimbotPredictionMultiplier)
-        local events = {}
-        local conn = ing.ChildAdded:Connect(function(c)
-            if c:IsA("BasePart") and c.Name == "SpikeCollision" then
-                events[#events + 1] = os.clock()
+
+        local SPIKE_FINISH_GAP = 2.0
+        local hitSurvivors = {}
+        local currentTarget = nil
+        local lastSpikeTime = 0
+        local spikesStarted = false
+
+        local function getClosestTargets()
+            local out = {}
+            for _, obj in ipairs(SurvivorsFolder:GetChildren()) do
+                local u = obj:GetAttribute("Username")
+                if u and u == lp.Name then continue end
+                local hum = obj:FindFirstChildOfClass("Humanoid")
+                if hum and hum.Health > 0 then
+                    local part = obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChild("Head") or obj:FindFirstChild("Torso")
+                    if part then
+                        table.insert(out, {obj = obj, part = part, distance = (part.Position - myRoot.Position).Magnitude})
+                    end
+                end
             end
+            table.sort(out, function(a, b) return a.distance < b.distance end)
+            return out
+        end
+
+        local function setTarget(obj)
+            if currentTarget == obj then return end
+            currentTarget = obj
+            if currentTargetSphere then pcall(function() currentTargetSphere:Destroy() end); currentTargetSphere = nil end
+            if obj then
+                createTargetSphere(obj, Color3.fromRGB(255, 0, 0), aimbotPredictionMultiplier)
+            end
+        end
+
+        local conn = ing.ChildAdded:Connect(function(c)
+            if not (c:IsA("BasePart") and c.Name == "SpikeCollision") then return end
+            lastSpikeTime = os.clock()
+            if not spikesStarted then
+                spikesStarted = true
+                -- Only lock shift and start aiming once the spikes actually begin spawning
+                setShiftLock(true, true)
+                aimbotActive = true
+                local targets = getClosestTargets()
+                if #targets > 0 then
+                    setTarget(targets[1].obj)
+                end
+            end
+            -- Spike damage: if the current target is hit, switch to the next closest survivor not yet hit
+            c.Touched:Connect(function(hit)
+                if not spikesStarted then return end
+                local char = hit.Parent
+                if not char then return end
+                local hum = char:FindFirstChildOfClass("Humanoid")
+                if not (hum and hum.Health > 0) then return end
+                local isSurvivor = false
+                for _, obj in ipairs(SurvivorsFolder:GetChildren()) do
+                    if obj == char then isSurvivor = true break end
+                end
+                if not isSurvivor then return end
+                hitSurvivors[char] = true
+                if currentTarget == char then
+                    local targets = getClosestTargets()
+                    local switched = false
+                    for _, t in ipairs(targets) do
+                        if not hitSurvivors[t.obj] then
+                            setTarget(t.obj)
+                            switched = true
+                            break
+                        end
+                    end
+                    if not switched then
+                        setTarget(nil)
+                    end
+                end
+            end)
         end)
+
+        -- Wait for spikes to start spawning before targeting or locking the camera
         local t0 = os.clock()
-        while #events == 0 and os.clock() - t0 < 5 do
-            if not aimbotEnabled or not aimbotActive or not johnDoeImprisonmentMode then
+        while not spikesStarted and os.clock() - t0 < 8 do
+            if not aimbotEnabled or not johnDoeImprisonmentMode then
                 conn:Disconnect()
                 cleanup()
                 return
             end
             task.wait(0.003)
         end
-        if #events == 0 then
+        if not spikesStarted then
             conn:Disconnect()
             cleanup()
             return
         end
+
+        -- Aim at the current target until the spikes have finished spawning
         local R0 = myRoot.Position
         local ux0, uz0, vx0, vz0 = 0, -1, 1, 0
         local function updateAimAxis()
-            local tp = getPredictedPosition(target.obj, aimbotPredictionMultiplier)
+            if not currentTarget then return false end
+            local tp = getPredictedPosition(currentTarget, aimbotPredictionMultiplier)
             if not tp then return false end
             local dx, dz = tp.X - R0.X, tp.Z - R0.Z
             local m = math.sqrt(dx * dx + dz * dz)
@@ -3074,32 +3139,35 @@ function startJohnDoeCorruptEnergy()
         myRoot.Anchored = true
         local altDir = preAim(1, 1)
         poseDir(altDir)
-        local firstT = events[1]
-        local nextFlip = firstT - altB * 0.5
         local flipSign = 1
         local flipIndex = 1
-        local lastEventT = firstT
-        local lastCount = #events
-        local endT = firstT + 4.2
-        while #events < 31 and os.clock() < endT do
-            local now = os.clock()
-            if not aimbotEnabled or not aimbotActive or not johnDoeImprisonmentMode then break end
-            if not myRoot.Parent then break end
-            if #events > lastCount then
-                lastCount = #events
-                lastEventT = now
+        local nextFlip = os.clock() + altB * 0.5
+        while aimbotActive and johnDoeImprisonmentMode do
+            if not aimbotEnabled then break end
+            if not myRoot or not myRoot.Parent then break end
+            -- Stop once the spikes have finished spawning
+            if os.clock() - lastSpikeTime > SPIKE_FINISH_GAP then break end
+            local hum = currentTarget and currentTarget:FindFirstChildOfClass("Humanoid")
+            if not hum or hum.Health <= 0 then
+                -- Current target down: switch to the next closest survivor not yet hit by spikes
+                local targets = getClosestTargets()
+                local switched = false
+                for _, t in ipairs(targets) do
+                    if not hitSurvivors[t.obj] then
+                        setTarget(t.obj)
+                        switched = true
+                        break
+                    end
+                end
+                if not switched then break end
+                hum = currentTarget and currentTarget:FindFirstChildOfClass("Humanoid")
+                if not hum or hum.Health <= 0 then break end
             end
-            if now - lastEventT > 0.45 then break end
-            local hum = target.obj:FindFirstChildOfClass("Humanoid")
-            if not hum or hum.Health <= 0 then break end
             updateAimAxis()
-            if #events >= 2 then
-                local dt = events[#events] - events[#events - 1]
-                if dt > 0.02 and dt < 0.08 then altB = altB * 0.8 + dt * 0.2 end
-            end
+            local now = os.clock()
             if now >= nextFlip then
                 flipSign = -flipSign
-                flipIndex = math.clamp(#events + 1, 1, 31)
+                flipIndex = math.clamp(flipIndex + 1, 1, 31)
                 nextFlip += altB
             end
             altDir = preAim(flipIndex, flipSign)
@@ -3110,6 +3178,242 @@ function startJohnDoeCorruptEnergy()
         myRoot.Anchored = wasAnchored
         cleanup()
     end)
+end
+
+local corruptMultiHitActive = false
+local corruptMultiHitConnection
+local corruptMultiHitRenderConnection
+local corruptMultiHitSpikeParts = {}
+local corruptMultiHitHitSurvivors = {}
+local corruptMultiHitCurrentTarget = nil
+local corruptMultiHitStarted = 0
+local corruptMultiHitLastSpike = 0
+local corruptMultiHitFovWasOn = false
+local corruptMultiHitHitByDamage = {}
+local corruptMultiHitHitByDamage = {}
+
+local function cleanupCorruptMultiHit()
+    if corruptMultiHitConnection then pcall(function() corruptMultiHitConnection:Disconnect() end); corruptMultiHitConnection = nil end
+    if corruptMultiHitRenderConnection then pcall(function() corruptMultiHitRenderConnection:Disconnect() end); corruptMultiHitRenderConnection = nil end
+    if currentTargetSphere then pcall(function() currentTargetSphere:Destroy() end); currentTargetSphere = nil end
+    if currentSphereConnection then pcall(function() currentSphereConnection:Disconnect() end); currentSphereConnection = nil end
+    aimbotActive = false
+    aimbotCurrentTarget = nil
+    corruptMultiHitActive = false
+    corruptMultiHitSpikeParts = {}
+    corruptMultiHitHitSurvivors = {}
+    corruptMultiHitCurrentTarget = nil
+    setShiftLock(false, true)
+    -- Restore FOV mode to its original state
+    aimbotUseFOV = corruptMultiHitFovWasOn
+end
+
+local function getMultiHitTargets()
+    local out = {}
+    local myChar = lp.Character
+    if not myChar then return out end
+    local myRoot = myChar:FindFirstChild("HumanoidRootPart")
+    if not myRoot then return out end
+    local team = getMyCharacterInfo()
+    if team ~= "Killer" then return out end
+    if not SurvivorsFolder then return out end
+    for _, obj in ipairs(SurvivorsFolder:GetChildren()) do
+        local u = obj:GetAttribute("Username")
+        if u and u == lp.Name then continue end
+        local hum = obj:FindFirstChildOfClass("Humanoid")
+        if hum and hum.Health > 0 then
+            local part = obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChild("Head") or obj:FindFirstChild("Torso")
+            if part then
+                local distance = (part.Position - myRoot.Position).Magnitude
+                if distance <= aimbotMaxDistance then
+                    table.insert(out, { obj = obj, part = part, distance = distance })
+                end
+            end
+        end
+    end
+    table.sort(out, function(a, b) return a.distance < b.distance end)
+    return out
+end
+
+local function setMultiHitTarget(targetObj)
+    corruptMultiHitCurrentTarget = targetObj
+    if aimbotCurrentTarget == targetObj then return end
+    aimbotCurrentTarget = targetObj
+    if currentTargetSphere then pcall(function() currentTargetSphere:Destroy() end); currentTargetSphere = nil end
+    if targetObj then
+        createTargetSphere(targetObj, Color3.fromRGB(255, 0, 0), aimbotPredictionMultiplier)
+    end
+end
+
+local function selectNextMultiHitTarget()
+    local targets = getMultiHitTargets()
+    local currentIndex = 0
+    for i, t in ipairs(targets) do
+        if t.obj == corruptMultiHitCurrentTarget then
+            currentIndex = i
+            break
+        end
+    end
+    -- Prefer the next survivor in distance order after the current target
+    for i = (currentIndex + 1), #targets do
+        if not corruptMultiHitHitSurvivors[targets[i].obj] then
+            setMultiHitTarget(targets[i].obj)
+            return true
+        end
+    end
+    -- Fall back to any survivor not yet hit
+    for i = 1, #targets do
+        if not corruptMultiHitHitSurvivors[targets[i].obj] then
+            setMultiHitTarget(targets[i].obj)
+            return true
+        end
+    end
+    return false
+end
+
+local function startCorruptEnergyMultiHit()
+    if johnDoeImprisonmentMode then return false end
+    if corruptMultiHitActive then return false end
+    local myChar = lp.Character
+    local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+    if not myRoot then return false end
+    local map = Workspace:FindFirstChild("Map")
+    local ing = map and map:FindFirstChild("Ingame")
+    if not ing then return false end
+    corruptMultiHitActive = true
+    corruptMultiHitStarted = os.clock()
+    corruptMultiHitSpikeParts = {}
+    corruptMultiHitHitSurvivors = {}
+    corruptMultiHitCurrentTarget = nil
+    corruptMultiHitLastSpike = 0
+    -- Save FOV state and temporarily disable FOV mode during multi-hit aimbot
+    corruptMultiHitFovWasOn = aimbotUseFOV
+    if aimbotUseFOV then
+        aimbotUseFOV = false
+    end
+    -- Record initial survivor health for damage detection
+    corruptMultiHitHitByDamage = {}
+    for _, obj in ipairs(SurvivorsFolder:GetChildren()) do
+        local u = obj:GetAttribute("Username")
+        if u and u == lp.Name then continue end
+        local hum = obj:FindFirstChildOfClass("Humanoid")
+        if hum and hum.Health > 0 then
+            corruptMultiHitHitByDamage[obj] = hum.Health
+        end
+    end
+    local conn = ing.ChildAdded:Connect(function(c)
+        if c:IsA("BasePart") and c.Name == "SpikeCollision" then
+            corruptMultiHitSpikeParts[c] = true
+            corruptMultiHitLastSpike = os.clock()
+            -- Set initial target and lock shift only when the first spike actually spawns
+            if not corruptMultiHitCurrentTarget then
+                setShiftLock(true, true)
+                local targets = getMultiHitTargets()
+                if #targets > 0 then
+                    setMultiHitTarget(targets[1].obj)
+                end
+            end
+            -- Detect spike damage via Touched event
+            c.Touched:Connect(function(hit)
+                local char = hit.Parent
+                if char then
+                    local hum = char:FindFirstChildOfClass("Humanoid")
+                    if hum and hum.Health > 0 then
+                        for _, obj in ipairs(SurvivorsFolder:GetChildren()) do
+                            if obj == char then
+                                corruptMultiHitHitSurvivors[char] = true
+                                -- If current target was hit by spikes, switch to next survivor in distance order
+                                if corruptMultiHitCurrentTarget == char then
+                                    selectNextMultiHitTarget()
+                                end
+                                break
+                            end
+                        end
+                    end
+                end
+            end)
+        end
+    end)
+    -- Wait for spikes to start spawning before targeting or aiming
+    local t0 = os.clock()
+    while not aimbotCurrentTarget and os.clock() - t0 < 8 do
+        if not corruptMultiHitActive or johnDoeImprisonmentMode then
+            conn:Disconnect()
+            cleanupCorruptMultiHit()
+            return false
+        end
+        task.wait(0.003)
+    end
+    if not aimbotCurrentTarget then
+        conn:Disconnect()
+        cleanupCorruptMultiHit()
+        return false
+    end
+    aimbotActive = true
+    corruptMultiHitConnection = conn
+    corruptMultiHitRenderConnection = RunService.RenderStepped:Connect(function()
+        if not corruptMultiHitActive or johnDoeImprisonmentMode then
+            cleanupCorruptMultiHit()
+            return
+        end
+        -- Check for damage dealt to survivors since ability started
+        local now = os.clock()
+        for obj, initialHealth in pairs(corruptMultiHitHitByDamage) do
+            local hum = obj:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health < initialHealth then
+                -- Survivor took damage: mark as hit and switch target
+                corruptMultiHitHitSurvivors[obj] = true
+                if corruptMultiHitCurrentTarget == obj then
+                    selectNextMultiHitTarget()
+                end
+                -- Remove from tracking so we don't keep triggering
+                corruptMultiHitHitByDamage[obj] = nil
+            end
+        end
+        local char = lp.Character
+        local root = char and char:FindFirstChild("HumanoidRootPart")
+        if not root then cleanupCorruptMultiHit(); return end
+        local now = os.clock()
+        -- Stop once the spikes have finished spawning (no new spike for a gap)
+        if now - corruptMultiHitLastSpike > 2.0 then
+            cleanupCorruptMultiHit()
+            return
+        end
+        -- Stop if all survivors have been hit by spikes
+        local targets = getMultiHitTargets()
+        local allHit = true
+        for _, t in ipairs(targets) do
+            if not corruptMultiHitHitSurvivors[t.obj] then
+                allHit = false
+                break
+            end
+        end
+        if allHit and #targets > 0 then
+            cleanupCorruptMultiHit()
+            return
+        end
+        -- Aim at current target by turning the character instantly
+        if aimbotCurrentTarget then
+            local hum = aimbotCurrentTarget:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 then
+                local tp = getPredictedPosition(aimbotCurrentTarget, aimbotPredictionMultiplier)
+                if not tp then
+                    local part = aimbotCurrentTarget:FindFirstChild("HumanoidRootPart") or aimbotCurrentTarget:FindFirstChild("Head") or aimbotCurrentTarget:FindFirstChild("Torso")
+                    if part then tp = part.Position end
+                end
+                if tp then
+                    local flatDir = Vector3.new(tp.X - root.Position.X, 0, tp.Z - root.Position.Z)
+                    if flatDir.Magnitude > 0.01 then
+                        flatDir = flatDir.Unit
+                        root.CFrame = CFrame.lookAt(root.Position, root.Position + flatDir)
+                        local cp = root.Position + Vector3.new(0, 4, 0)
+                        Camera.CFrame = CFrame.lookAt(cp, cp + flatDir)
+                    end
+                end
+            end
+        end
+    end)
+    return true
 end
 
 function updateAimbot()
@@ -6058,6 +6362,8 @@ local function handleAbilityInput(button)
     if abilityId == "corruptenergy" then
         if johnDoeImprisonmentMode then
             startJohnDoeCorruptEnergy()
+        elseif corruptEnergyMultiHitEnabled then
+            if not startCorruptEnergyMultiHit() then startGeneralAimbot(4.5) end
         else
             startGeneralAimbot(4.5)
         end
@@ -6599,6 +6905,10 @@ JohnDoeImprisonmentToggle = TechBox:AddToggle("JohnDoeImprisonmentToggle", {
             return
         end
         johnDoeImprisonmentMode = Value
+        if Value then
+            corruptEnergyMultiHitEnabled = false
+            if CorruptEnergyMultiHitToggle then CorruptEnergyMultiHitToggle:SetValue(false) end
+        end
         refreshIndicators()
         SendNotif("John Doe Imprisonment Mode", Value and "Enabled" or "Disabled", Value and 2 or 1)
     end
@@ -6606,13 +6916,44 @@ JohnDoeImprisonmentToggle = TechBox:AddToggle("JohnDoeImprisonmentToggle", {
 
 JohnDoeImprisonmentToggle:AddKeyPicker("JohnDoeImprisonmentKey", {
     Text = "John Doe Imprisonment Mode Keybind",
-    Default = "Y",
+    Default = "V",
     Mode = "Toggle",
     Callback = function()
         if not findAbilityButton("corruptenergy") then return end
         local ns = not johnDoeImprisonmentMode
         JohnDoeImprisonmentToggle:SetValue(ns)
         SendNotif("John Doe Imprisonment Mode", ns and "Enabled" or "Disabled", 1)
+    end
+})
+
+CorruptEnergyMultiHitToggle = TechBox:AddToggle("CorruptEnergyMultiHitToggle", {
+    Text = "Corrupt Energy Multi-Hit",
+    Default = false,
+    Callback = function(Value)
+        if Value and johnDoeImprisonmentMode then
+            corruptEnergyMultiHitEnabled = false
+            if CorruptEnergyMultiHitToggle then CorruptEnergyMultiHitToggle:SetValue(false) end
+            SendNotif("Corrupt Energy Multi-Hit", "Turn off Imprisonment first", 1)
+            return
+        end
+        corruptEnergyMultiHitEnabled = Value
+        SendNotif("Corrupt Energy Multi-Hit", Value and "Enabled" or "Disabled", Value and 2 or 1)
+    end
+})
+
+CorruptEnergyMultiHitToggle:AddKeyPicker("CorruptEnergyMultiHitKey", {
+    Text = "Corrupt Energy Multi-Hit Keybind",
+    Default = "Y",
+    Mode = "Toggle",
+    Callback = function()
+        if not findAbilityButton("corruptenergy") then return end
+        if johnDoeImprisonmentMode and not corruptEnergyMultiHitEnabled then
+            SendNotif("Corrupt Energy Multi-Hit", "Turn off Imprisonment first", 1)
+            return
+        end
+        local ns = not corruptEnergyMultiHitEnabled
+        CorruptEnergyMultiHitToggle:SetValue(ns)
+        SendNotif("Corrupt Energy Multi-Hit", ns and "Enabled" or "Disabled", 1)
     end
 })
 
