@@ -86,11 +86,11 @@ autoBlockTriggerSounds = {
     ["12222216"] = true, ["18511965048"] = true, ["70626755789950"] = true, ["70739368096233"] = true,
     ["71540342629726"] = true, ["71805956520207"] = true, ["72085713525541"] = true, ["73662192846371"] = true,
     ["74809026448465"] = true, ["74842815979546"] = true, ["75330693422988"] = true, ["77649238882198"] = true,
-    ["79391273191671"] = true, ["79612713897495"] = true, ["79980897195554"] = true, ["80516583309685"] = true,
+    ["79391273191671"] = true, ["79612713897495"] = true, ["79926628510913"] = true, ["79980897195554"] = true, ["80516583309685"] = true, ["82134031397935"] = true, ["95328966258914"] = true, ["75973632023498"] = true, ["96857483541039"] = true, ["97491122973964"] = true,
     ["82221759983649"] = true, ["82902309790395"] = true, ["84307400688050"] = true, ["85853080745515"] = true,
     ["86174610237192"] = true, ["86506028049034"] = true, ["88589682639517"] = true, ["89004992452376"] = true,
     ["92869747208256"] = true, ["93299090238530"] = true, ["94273783714662"] = true, ["94317217837143"] = true,
-    ["94632255644411"] = true, ["95079963655241"] = true, ["95863147467940"] = true, ["96117920303138"] = true,
+    ["94632255644411"] = true, ["95079963655241"] = true, ["95556167803179"] = true, ["95863147467940"] = true, ["96117920303138"] = true,
     ["96594507550917"] = true, ["97400544481590"] = true, ["98111231282218"] = true, ["98675142200448"] = true,
     ["98733709078792"] = true, ["98742773509325"] = true, ["98866992038428"] = true, ["99215225043220"] = true,
     ["99518635880497"] = true, ["99856718263455"] = true, ["99918466107008"] = true, ["100600301396617"] = true,
@@ -374,12 +374,30 @@ PIZZA_DELIVERY_COOLDOWN = 50
 CORRUPT_ENERGY_COOLDOWN = 18
 CORRUPT_ENERGY_STUNNED_COOLDOWN = 9
 
-SEEKER_BULB_ANIMATION = "129442283793163"
-STIGMATIZE_ANIMATION = "132652818910880"
-ENSTRANGLE_ANIMATION_1 = "97515610375937"
-ENSTRANGLE_ANIMATION_2 = "79706339461226"
-BLOOMING_ANIMATION = "112214222301930"
-UNEARTHING_ANIMATION = "93070990592009"
+SEEKER_BULB_ANIMATIONS = {
+    ["129442283793163"] = true, -- Animations.Sow (default)
+    ["124411349101789"] = true, -- Animations.Sow (ColdHeartedAzure)
+}
+STIGMATIZE_ANIMATIONS = {
+    ["132652818910880"] = true, -- Animations.Stigmatize (default)
+    ["101656493198743"] = true, -- Animations.Stigmatize (ColdHeartedAzure)
+}
+ENSTRANGLE_ANIMATIONS = {
+    ["97515610375937"] = true, -- Animations.GrabShootFailed (default)
+    ["79706339461226"] = true, -- Animations.GrabThrow (default)
+    ["138136679133292"] = true, -- Animations.GrabShootFailed (ColdHeartedAzure)
+    ["99576031535868"] = true, -- Animations.GrabThrow (ColdHeartedAzure)
+}
+BLOOMING_ANIMATIONS = {
+    ["112214222301930"] = true, -- Animations.GolemShockwave (default)
+    ["108087872216159"] = true, -- Animations.GolemShockwave (BrushAzure)
+    ["140177659399268"] = true, -- Animations.GolemShockwave (ColdHeartedAzure)
+}
+UNEARTHING_ANIMATIONS = {
+    ["93070990592009"] = true, -- Animations.GolemFissure (default)
+    ["90919242780795"] = true, -- Animations.GolemFissure (BrushAzure)
+    ["140177659399268"] = true, -- Animations.GolemFissure (ColdHeartedAzure)
+}
 
 SEEKER_BULB_COOLDOWN = 10
 STIGMATIZE_COOLDOWN = 8
@@ -451,7 +469,7 @@ STALKER_NIGHTFALL_ANIMS = {
     ["124172145188811"] = true  -- NightfallScream (TheHeroOfBanLandStalker)
 }
 STALKER_MUTILATION_COOLDOWN = 15
-STALKER_WALLGRAB_COOLDOWN = 25
+STALKER_WALLGRAB_COOLDOWN = 20
 STALKER_TELEKINESIS_COOLDOWN = 20
 STALKER_NIGHTFALL_COOLDOWN = 50
 STALKER_THROW_ACTION = "BoulderThrown"
@@ -955,6 +973,7 @@ local function setImprisonmentControlsVisible(visible)
         local ok, gui = pcall(gethui)
         if ok and gui then table.insert(roots, gui) end
     end
+    local found = false
     for _, root in ipairs(roots) do
         local obs = root:FindFirstChild("Obsidian")
         if obs then
@@ -964,18 +983,20 @@ local function setImprisonmentControlsVisible(visible)
                 for _, child in ipairs(inst:GetChildren()) do table.insert(stack, child) end
                 if inst:IsA("TextLabel") and (inst.Text == "John Doe Imprisonment Mode" or string.find(inst.Text, "John Doe Imprisonment Mode Keybind", 1, true)) then
                     local row = inst.Parent
-                    if row and row:IsA("GuiObject") then row.Visible = visible end
+                    if row and row:IsA("GuiObject") then row.Visible = visible; found = true end
                 end
             end
         end
     end
+    return found
 end
 
 local function refreshImprisonmentControlVisibility()
-    local available = findAbilityButton("corruptenergy") ~= nil
-    if lastImprisonmentControlAvailable == available then return end
-    lastImprisonmentControlAvailable = available
-    setImprisonmentControlsVisible(available)
+    -- Always keep the John Doe Imprisonment Mode controls visible, even when not playing John Doe
+    if lastImprisonmentControlAvailable == true then return end
+    if setImprisonmentControlsVisible(true) then
+        lastImprisonmentControlAvailable = true
+    end
 end
 
 function refreshIndicators()
@@ -3286,27 +3307,29 @@ local function startCorruptEnergyMultiHit()
     corruptMultiHitHitSurvivors = {}
     corruptMultiHitCurrentTarget = nil
     corruptMultiHitLastSpike = 0
-    -- Save FOV state and temporarily disable FOV mode during multi-hit aimbot
-    corruptMultiHitFovWasOn = aimbotUseFOV
-    if aimbotUseFOV then
-        aimbotUseFOV = false
-    end
-    -- Record initial survivor health for damage detection
     corruptMultiHitHitByDamage = {}
-    for _, obj in ipairs(SurvivorsFolder:GetChildren()) do
-        local u = obj:GetAttribute("Username")
-        if u and u == lp.Name then continue end
-        local hum = obj:FindFirstChildOfClass("Humanoid")
-        if hum and hum.Health > 0 then
-            corruptMultiHitHitByDamage[obj] = hum.Health
-        end
-    end
+    corruptMultiHitFovWasOn = aimbotUseFOV
     local conn = ing.ChildAdded:Connect(function(c)
         if c:IsA("BasePart") and c.Name == "SpikeCollision" then
             corruptMultiHitSpikeParts[c] = true
             corruptMultiHitLastSpike = os.clock()
             -- Set initial target and lock shift only when the first spike actually spawns
             if not corruptMultiHitCurrentTarget then
+                -- Save FOV state and temporarily disable FOV mode during multi-hit aimbot
+                corruptMultiHitFovWasOn = aimbotUseFOV
+                if aimbotUseFOV then
+                    aimbotUseFOV = false
+                end
+                -- Snapshot survivor health for damage detection when spikes start spawning
+                corruptMultiHitHitByDamage = {}
+                for _, obj in ipairs(SurvivorsFolder:GetChildren()) do
+                    local u = obj:GetAttribute("Username")
+                    if u and u == lp.Name then continue end
+                    local hum = obj:FindFirstChildOfClass("Humanoid")
+                    if hum and hum.Health > 0 then
+                        corruptMultiHitHitByDamage[obj] = hum.Health
+                    end
+                end
                 setShiftLock(true, true)
                 local targets = getMultiHitTargets()
                 if #targets > 0 then
@@ -3334,25 +3357,19 @@ local function startCorruptEnergyMultiHit()
             end)
         end
     end)
-    -- Wait for spikes to start spawning before targeting or aiming
-    local t0 = os.clock()
-    while not aimbotCurrentTarget and os.clock() - t0 < 8 do
-        if not corruptMultiHitActive or johnDoeImprisonmentMode then
+    -- Wait for the first spike to spawn before aiming (no timeout: retracting spikes spawns none)
+    while corruptMultiHitLastSpike == 0 do
+        if not corruptMultiHitActive or johnDoeImprisonmentMode or not aimbotEnabled or not corruptEnergyMultiHitEnabled then
             conn:Disconnect()
             cleanupCorruptMultiHit()
             return false
         end
         task.wait(0.003)
     end
-    if not aimbotCurrentTarget then
-        conn:Disconnect()
-        cleanupCorruptMultiHit()
-        return false
-    end
     aimbotActive = true
     corruptMultiHitConnection = conn
     corruptMultiHitRenderConnection = RunService.RenderStepped:Connect(function()
-        if not corruptMultiHitActive or johnDoeImprisonmentMode then
+        if not corruptMultiHitActive or johnDoeImprisonmentMode or not aimbotEnabled or not corruptEnergyMultiHitEnabled then
             cleanupCorruptMultiHit()
             return
         end
@@ -4444,23 +4461,38 @@ local function listenForAzureAbilities(k)
             if not azureTrackerEnabled then return end
             local id = extractNumericAnimationId(track.Animation.AnimationId)
             if not id then return end
-            if id == SEEKER_BULB_ANIMATION then
+            if SEEKER_BULB_ANIMATIONS[id] then
                 createAzureCooldownDisplay(k, tick() + SEEKER_BULB_COOLDOWN, "Seeker Bulb")
                 return
             end
-            if id == STIGMATIZE_ANIMATION then
+            if STIGMATIZE_ANIMATIONS[id] then
                 createAzureCooldownDisplay(k, tick() + STIGMATIZE_COOLDOWN, "Stigmatize")
                 return
             end
-            if id == ENSTRANGLE_ANIMATION_1 or id == ENSTRANGLE_ANIMATION_2 then
+            if ENSTRANGLE_ANIMATIONS[id] then
                 createAzureCooldownDisplay(k, tick() + ENSTRANGLE_COOLDOWN, "Enstrangle")
                 return
             end
-            if id == BLOOMING_ANIMATION then
+            -- ColdHeartedAzure uses one shared Golem animation for both Blooming and Unearthing.
+            if BLOOMING_ANIMATIONS[id] and UNEARTHING_ANIMATIONS[id] then
+                local timers = azureActiveCooldownTimers[k]
+                local bloomOn = timers and timers["Blooming"] and timers["Blooming"].endTime > tick() + 0.1
+                local unearthOn = timers and timers["Unearthing"] and timers["Unearthing"].endTime > tick() + 0.1
+                if unearthOn and not bloomOn then
+                    createAzureCooldownDisplay(k, tick() + BLOOMING_COOLDOWN, "Blooming")
+                elseif bloomOn and not unearthOn then
+                    createAzureCooldownDisplay(k, tick() + UNEARTHING_COOLDOWN, "Unearthing")
+                else
+                    -- Ambiguous (both ready or both active): default to Blooming's shorter timer.
+                    createAzureCooldownDisplay(k, tick() + BLOOMING_COOLDOWN, "Blooming")
+                end
+                return
+            end
+            if BLOOMING_ANIMATIONS[id] then
                 createAzureCooldownDisplay(k, tick() + BLOOMING_COOLDOWN, "Blooming")
                 return
             end
-            if id == UNEARTHING_ANIMATION then
+            if UNEARTHING_ANIMATIONS[id] then
                 createAzureCooldownDisplay(k, tick() + UNEARTHING_COOLDOWN, "Unearthing")
                 return
             end
@@ -6363,7 +6395,7 @@ local function handleAbilityInput(button)
         if johnDoeImprisonmentMode then
             startJohnDoeCorruptEnergy()
         elseif corruptEnergyMultiHitEnabled then
-            if not startCorruptEnergyMultiHit() then startGeneralAimbot(4.5) end
+            startCorruptEnergyMultiHit()
         else
             startGeneralAimbot(4.5)
         end
@@ -6937,6 +6969,7 @@ CorruptEnergyMultiHitToggle = TechBox:AddToggle("CorruptEnergyMultiHitToggle", {
             return
         end
         corruptEnergyMultiHitEnabled = Value
+        if not Value and corruptMultiHitActive then cleanupCorruptMultiHit() end
         SendNotif("Corrupt Energy Multi-Hit", Value and "Enabled" or "Disabled", Value and 2 or 1)
     end
 })
@@ -6958,7 +6991,7 @@ CorruptEnergyMultiHitToggle:AddKeyPicker("CorruptEnergyMultiHitKey", {
 })
 
 local AimbotBox = AimbotTab:AddGroupbox({ Side = "Left", Name = "Aimbot", IconName = "crosshair" })
-AimbotToggle = AimbotBox:AddToggle("AimbotToggle", { Text = "Enable Aimbot", Default = false, Callback = function(Value) aimbotEnabled = Value; if Value then updateAimbot(); if aimbotUseFOV then createFOVCircle() end; SendNotif("Aimbot", "Enabled", 2) else if aimbotConnection then aimbotConnection:Disconnect(); aimbotConnection = nil end; if aimbotFOVCircle then pcall(function() aimbotFOVCircle:Destroy() end); aimbotFOVCircle = nil end; stopAimbot(); stopStalkerAim(); if stalkerAimStopTimer then pcall(function() task.cancel(stalkerAimStopTimer) end); stalkerAimStopTimer = nil end; positionHistory = {}; SendNotif("Aimbot", "Disabled", 1) end end })
+AimbotToggle = AimbotBox:AddToggle("AimbotToggle", { Text = "Enable Aimbot", Default = false, Callback = function(Value) aimbotEnabled = Value; if Value then updateAimbot(); if aimbotUseFOV then createFOVCircle() end; SendNotif("Aimbot", "Enabled", 2) else if aimbotConnection then aimbotConnection:Disconnect(); aimbotConnection = nil end; if aimbotFOVCircle then pcall(function() aimbotFOVCircle:Destroy() end); aimbotFOVCircle = nil end; stopAimbot(); if corruptMultiHitActive then cleanupCorruptMultiHit() end; stopStalkerAim(); if stalkerAimStopTimer then pcall(function() task.cancel(stalkerAimStopTimer) end); stalkerAimStopTimer = nil end; positionHistory = {}; SendNotif("Aimbot", "Disabled", 1) end end })
 AimbotToggle:AddKeyPicker("AimbotToggleKey", { Text = "Toggle Aimbot (Keybind)", Default = "Z", Mode = "Toggle", Callback = function() local ns = not aimbotEnabled; AimbotToggle:SetValue(ns); SendNotif("Aimbot", ns and "Enabled" or "Disabled", 1) end })
 
 twoTimeBackstabToggle = AimbotBox:AddToggle("TwoTimeBackstabToggle", {
