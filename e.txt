@@ -15,8 +15,8 @@ local DEFAULT_LMS_SOUND_ID = "71057332615441"
 local DEFAULT_LMS_PATH     = { "Themes", "LastSurvivor" }
 
 local ALLOWED_OPPONENTS = {
-    ["cminorpentscale"] = true,
-    ["AfterlifeIsNear"] = true,
+    ["Epstein"] = true,
+    ["Diddy"] = true,
 }
 -- ==================================
 
