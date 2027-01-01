@@ -1,3 +1,6 @@
 local Players = game:GetService("Players")
 local lp = Players.LocalPlayer
 lp:Kick("Exploiting")
+
+
+-- hey its me 6 months later, i dont know why i made this?
