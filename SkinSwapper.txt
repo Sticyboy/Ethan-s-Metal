@@ -1,9 +1,4 @@
--- ============================================================
--- MLG John Doe -> ethanjee332 (935527267)
--- Living Legend John Doe -> MedicManiacyt (3977397731)
--- MLG Guest1337 -> Caxa845 (4787936352)
--- Client-side avatar appearance + config patches. Wrapped for executor use.
--- ============================================================
+-- yo if anyone finds this, all the usernames shown in here are already banned lol, doesnt matter if you report it or anything
 
 local mod = (function()
 return function(context)
